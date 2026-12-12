@@ -18,11 +18,12 @@ import pandas as pd
 import streamlit as st
 
 from spotfit import trace, zones
-from spotfit.config import RADIUS_M, settings
+from spotfit.chat import ChatContext, chat_turn
+from spotfit.config import MIN_RELIABLE_SAMPLES, RADIUS_M, settings
 from spotfit.explore import DIM_LABEL, DIMS, dim_scores, infer_preferences
 from spotfit.runner import DEMO_REQUEST, run, run_explore
 from spotfit.scoring import AXIS_LABEL, fmt_man
-from spotfit.ui_charts import RANK_COLOR, cost_bars, emoji, explore_map, radar, zone_map
+from spotfit.ui_charts import RANK_COLOR, chat_map, cost_bars, emoji, explore_map, radar, zone_map
 
 st.set_page_config(page_title="SpotFit AI", page_icon="🏠", layout="wide")
 
@@ -83,9 +84,14 @@ CSS = """
 """
 st.markdown(CSS, unsafe_allow_html=True)
 
-BROWSE, SEARCH = "🗺️ 둘러보기", "🔎 조건으로 찾기"
+BROWSE, SEARCH, CHAT = "🗺️ 둘러보기", "🔎 조건으로 찾기", "💬 대화"
 DATA_MODES = ["auto", "offline", "refresh", "mock"]
-STAGES = {BROWSE: ["Planner", "Workers", "Profiler"], SEARCH: ["Planner", "Workers", "Scorer", "Critic", "Synthesizer"]}
+STAGES = {
+    BROWSE: ["Planner", "Workers", "Profiler"],
+    SEARCH: ["Planner", "Workers", "Scorer", "Critic", "Synthesizer"],
+    CHAT: ["Chat", "Tool", "Verifier"],
+}
+EVENTS_KEY = {BROWSE: "events_browse", SEARCH: "events_search", CHAT: "events_chat"}
 WORKER_AGENTS = {"Market", "Commute", "Commercial"}
 SOURCE_LABEL = {"live": "실시간 API", "cache": "API 캐시", "synthetic": "SYNTHETIC", "computed": "계산"}
 RELAXED_DEMO = {
@@ -166,8 +172,30 @@ def chip(text: str, kind: str = "") -> str:
 # ---------------------------------------------------------------------------
 # Sidebar
 # ---------------------------------------------------------------------------
+def chat_examples() -> list[str]:
+    pool = zones.find_pool(ss.in_school)
+    names = [z["name"] for z in pool["zones"] if z.get("tier", 1) == 1] if pool else []
+    a = names[1] if len(names) > 1 else "학교"
+    b = names[0] if names else "학교"
+    return [
+        f"{a} 근처 500m 안에 헬스장 있어? 24시간 하는 곳이야?",
+        f"{b}랑 {a} 차이가 뭐야?",
+        "예산 45만 원, 통학 20분, 헬스장 도보 5분 이내 필수로 다시 찾아줘. 밤에 조용해야 해.",
+        "학교 근처 코인빨래방 어디 있어?",
+    ]
+
+
+def queue_chat(text: str) -> None:
+    ss.chat_pending = text
+
+
+def reset_chat() -> None:
+    for key in ("chat_ctx", "chat_history", "chat_display", "events_chat"):
+        ss.pop(key, None)
+
+
 with st.sidebar:
-    st.radio("모드", [BROWSE, SEARCH], key="ui_mode", horizontal=True, label_visibility="collapsed")
+    st.radio("모드", [BROWSE, SEARCH, CHAT], key="ui_mode", horizontal=True, label_visibility="collapsed")
     mode = ss.ui_mode
     go_explore = go_search = False
     pool_help = f"zone pool: {', '.join(zones.school_names())} (다른 학교는 카카오 키로 자동 탐색)"
@@ -183,6 +211,18 @@ with st.sidebar:
             help="비워 두면 헬스장·스터디카페·코인빨래방·공원을 함께 보여줍니다",
         )
         go_explore = st.button("🗺️ 주변 생활권 둘러보기", type="primary", width="stretch")
+    elif mode == CHAT:
+        st.subheader("대화로 찾기")
+        st.caption(
+            "질문하면 에이전트가 카카오·국토부·계산 도구로 확인한 사실만 답합니다. "
+            "답의 모든 숫자와 「이름」은 검증기가 도구 결과와 대조합니다."
+        )
+        st.text_input("학교", key="in_school", help=pool_help)
+        st.slider("주당 등교 횟수", 1, 6, key="in_days")
+        st.markdown("**예시 질문**")
+        for i, q in enumerate(chat_examples()):
+            st.button(q, key=f"chat_ex_{i}", on_click=queue_chat, args=(q,), width="stretch")
+        st.button("대화 초기화", on_click=reset_chat, width="stretch")
     else:
         st.subheader("조건으로 찾기")
         st.text_input("학교", key="in_school", help=pool_help)
@@ -256,10 +296,14 @@ def render_trace(events: list[dict], stages: list[str]) -> None:
         kind = "done" if s in seen and (finished or s != current) else ("now" if s == current else "")
         pills.append(f'<span class="sf-stage {kind}">{s}</span>')
     loop_a = sum("[Loop A]" in e["msg"] for e in events)
-    pills.append(f'<span class="sf-stage {"done" if loop_a else ""}">Loop A ×{loop_a}</span>')
-    if "Critic" in stages:
-        loop_b = sum("Reflection #" in e["msg"] for e in events)
+    loop_b = sum("Reflection #" in e["msg"] for e in events)
+    rewrites = sum("재작성 요청" in e["msg"] for e in events)
+    if "Chat" not in stages or loop_a:
+        pills.append(f'<span class="sf-stage {"done" if loop_a else ""}">Loop A ×{loop_a}</span>')
+    if "Critic" in stages or loop_b:
         pills.append(f'<span class="sf-stage {"done" if loop_b else ""}">Loop B ×{loop_b}</span>')
+    if "Chat" in stages:
+        pills.append(f'<span class="sf-stage {"done" if rewrites else ""}">재작성 ×{rewrites}</span>')
     stage_ph.markdown(f'<div class="sf-stages">{"".join(pills)}</div>', unsafe_allow_html=True)
 
 
@@ -315,8 +359,8 @@ elif go_search:
     if res:
         required = [r["keyword"] for r in res["user_profile"].get("required_places", [])]
         ss.sr_layers = required or list(res["user_profile"]["dynamic_keywords"][:2])
-else:
-    render_trace(ss.get("events_browse" if mode == BROWSE else "events_search", []), STAGES[mode])
+elif mode != CHAT:
+    render_trace(ss.get(EVENTS_KEY[mode], []), STAGES[mode])
 
 
 # ---------------------------------------------------------------------------
@@ -373,10 +417,12 @@ def browse_card(m: dict, keywords: list[str]) -> str:
     a, rent, cc = m["archetype"], m["rent"], m["commute_cost"]
     mode_txt = "도보" if m["commute_mode"] == "walk" else f"대중교통 · 환승 {m['transfers']}"
     src = main_source(m["sources"]["market"])
-    if m["effective_cost"] is not None:
+    if m["effective_cost"] is not None and rent.get("n", 0) >= MIN_RELIABLE_SAMPLES:
         cost = _cell("실질 월 주거비", fmt_man(m["effective_cost"]), f"환산월세 {m['rent_median'] / 1e4:.1f} + 교통 {cc['cost_krw'] / 1e4:.1f}만")
+    elif m["effective_cost"] is not None:
+        cost = _cell("실질 월 주거비", f"{fmt_man(m['effective_cost'])}?", f"실거래 {rent['n']}건뿐 · 신뢰 낮음", bad=True)
     else:
-        cost = _cell("실질 월 주거비", "표본 없음")
+        cost = _cell("실질 월 주거비", "표본 없음", bad=True)
     cells = [
         cost,
         _cell("편도 통학", f"{m['commute_min']}분", mode_txt),
@@ -609,6 +655,118 @@ def render_search(final: dict) -> None:
         st.json(final["execution_trace"], expanded=False)
 
 
+# ---------------------------------------------------------------------------
+# Chat mode
+# ---------------------------------------------------------------------------
+def md_safe(text: str) -> str:
+    """Streamlit markdown reads ~x~ as strikethrough and $x$ as LaTeX."""
+    return text.replace("~", "\\~").replace("$", "\\$")
+
+
+def chat_context() -> ChatContext:
+    pool = zones.find_pool(ss.in_school)
+    school_name = pool["school"]["name"] if pool else ss.in_school
+
+    def same(res):
+        return bool(res) and res["user_profile"]["school_name"] == school_name and res["user_profile"]["commute_days_per_week"] == ss.in_days
+
+    ctx = ss.get("chat_ctx")
+    if ctx is None or ctx.school_name != ss.in_school or ctx.days != ss.in_days:
+        ctx = ChatContext(
+            ss.in_school,
+            ss.in_days,
+            search=ss.get("result") if same(ss.get("result")) else None,
+            explore=ss.get("explore_result") if same(ss.get("explore_result")) else None,
+        )
+        ss.chat_ctx, ss.chat_history, ss.chat_display = ctx, [], []
+    else:  # results produced in the other modes since
+        if same(ss.get("result")):
+            ctx.search = ss.result
+        if same(ss.get("explore_result")):
+            ctx.explore = ss.explore_result
+    return ctx
+
+
+def render_chat_item(item: dict) -> None:
+    with st.chat_message(item["role"]):
+        st.markdown(md_safe(item["content"]))
+        if item["role"] != "assistant":
+            return
+        v = item.get("verification") or {}
+        tools_used = item.get("tools") or []
+        if v.get("fallback"):
+            st.warning("검증 실패: 도구 결과로 확인되지 않은 내용이 있어 답을 보류했습니다.", icon="⚠️")
+        elif v:
+            st.caption(
+                f"✅ 검증 통과 · 숫자 {v['numbers_checked']}개 · 「이름」 {v['names_checked']}개가 도구 결과와 일치 · 도구 {len(tools_used)}회"
+                + (f" · 재작성 {v['rewrites']}회" if v.get("rewrites") else "")
+            )
+        if tools_used:
+            with st.expander(f"근거 보기 · 도구 결과 {len(tools_used)}건"):
+                for t in tools_used:
+                    st.markdown(f"**{t['name']}** `{json.dumps(t['args'], ensure_ascii=False)}`")
+                    st.code(t["output"][:5000], language="json")
+
+
+def render_chat() -> None:
+    render_trace(ss.get("events_chat", []), STAGES[CHAT])
+    if not settings.openai_key:
+        st.warning("대화 기능에는 OPENAI_API_KEY가 필요합니다.", icon="🔑")
+        return
+    if not ss.set_llm:
+        st.info("실행 설정에서 'LLM 사용'을 켜면 대화할 수 있어요.", icon="💬")
+        return
+    ctx = chat_context()
+    pool = zones.find_pool(ss.in_school)
+    st.markdown(f"#### {pool['school']['name'] if pool else ss.in_school} 생활권 상담")
+    if not ss.chat_display:
+        st.markdown(
+            "헬스장, 코인빨래방, 스터디카페처럼 **필요한 장소가 진짜 있는지**, 두 동네가 **무엇이 다른지**, "
+            "**조건을 바꾸면 어디가 되는지** 물어보세요. 에이전트는 카카오 로컬·국토부 실거래·Python 계산 도구로 확인한 것만 답하고, "
+            "카카오 데이터에 없는 정보(영업시간, 이용료, 리뷰)는 확인할 수 없다고 말합니다."
+        )
+    for item in ss.chat_display:
+        render_chat_item(item)
+    hits = ctx.place_hits
+    if hits and ctx.latest():
+        with st.expander(f"🗺️ 마지막으로 확인한 장소: {emoji(hits['keyword'])} {hits['keyword']} · 반경 {hits['radius']}m · {len(hits['places'])}곳", expanded=True):
+            st.plotly_chart(chat_map(ctx.zones(), ctx.school(), hits), width="stretch", config={"scrollZoom": True, "displayModeBar": False})
+
+    prompt = st.chat_input("예: 차골길 원룸촌 근처에 헬스장 있어?") or ss.pop("chat_pending", None)
+    if not prompt:
+        return
+    with st.chat_message("user"):
+        st.markdown(md_safe(prompt))
+    apply_settings()
+    events: list[dict] = []
+
+    def on_event(ev: dict) -> None:
+        events.append(ev)
+        render_trace(events, STAGES[CHAT])
+
+    out = None
+    with st.chat_message("assistant"):
+        with st.spinner("도구로 확인하고, 검증기가 답을 대조하는 중..."):
+            try:
+                out = chat_turn(ctx, ss.chat_history, prompt, on_event)
+            except Exception as exc:
+                st.error(f"대화 실패: {type(exc).__name__}: {exc}")
+    trace.set_delay(0)
+    ss.events_chat = events
+    if out:
+        ss.chat_history = out["messages"]
+        ss.chat_display = [
+            *ss.chat_display,
+            {"role": "user", "content": prompt},
+            {"role": "assistant", "content": out["answer"], "verification": out["verification"], "tools": out["tools"]},
+        ]
+        if ctx.search:
+            ss.result = ctx.search
+        if ctx.explore:
+            ss.explore_result = ctx.explore
+        st.rerun()
+
+
 BROWSE_INTRO = """
 #### 어디부터 봐야 할지 모르겠다면, 먼저 둘러보세요
 학교만 고르고 **주변 생활권 둘러보기**를 누르면 에이전트들이 주변 동네를 전부 조사합니다.
@@ -629,7 +787,9 @@ SEARCH_INTRO = """
 """
 
 with left:
-    if mode == BROWSE:
+    if mode == CHAT:
+        render_chat()
+    elif mode == BROWSE:
         if ss.get("explore_result"):
             render_browse(ss.explore_result)
         elif not go_explore:

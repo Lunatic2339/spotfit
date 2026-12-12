@@ -80,6 +80,16 @@ uv run streamlit run app.py      # 대시보드 http://localhost:8501
   카카오 반경 검색 좌표로 검증됨. 만족 구역이 없으면 Loop B가 "헬스장 반경 +300m" 트랙도 고려
 - 결과 지도에 Top 3 주변 반경 원 + 필수 장소 실제 위치 + (선택) 소음시설 위치
 
+**💬 대화 (검증형 상담 에이전트, OpenAI 필요)**
+- "차골길 원룸촌 근처 500m 안에 헬스장 있어? 24시간이야?", "대학길이랑 차골길 차이가 뭐야?",
+  "예산 45만, 통학 20분, 헬스장 도보 5분 필수로 다시 찾아줘"처럼 묻기
+- 에이전트(OpenAI tool calling)가 쓸 수 있는 도구: `get_zone_facts`(실거래·통학·소음·상권 사실),
+  `search_places`(카카오 로컬 실제 장소·거리·주소), `compare_zones`(Python 차이 계산),
+  `run_search`(조건을 바꿔 전체 에이전트 검색 재실행), `run_browse`
+- **검증기**: 답의 모든 숫자와 「이름」이 도구 결과(와 사용자 말)에 있는지 대조. 없으면 재작성 요청(최대 2회),
+  그래도 실패하면 답을 보류하고 근거만 표시. 영업시간·이용료·리뷰처럼 도구에 없는 정보는 "확인할 수 없다"고만 말해야 통과
+- 답마다 "검증 통과 · 숫자 n개 · 이름 m개" 배지, "근거 보기"(도구 원본 결과), 확인한 장소 지도
+
 ## 4. 발표 당일 런북 (Fake-Live)
 
 1. 전날: `.env` 키 입력 → `uv run warm_cache.py --check` → `uv run warm_cache.py` (실데이터 캐시 확보)
@@ -112,6 +122,7 @@ START → Planner ─Send×(3 워커 × N 구역)─→ Market (Loop A) ─┐
 | Loop A — Data Reflection | 소형(≤33㎡) 월세 표본 < 5건이면 3→6→12개월, 그다음 면적 ≤50㎡로 확장 재조회 | `agents/market.py` |
 | Loop B — Constraint-Relaxation Reflection | 탈락 사유 진단(예산/통학/소음/필수 장소, 단독 사유) → 트랙 생성(통학+10분·외곽 확장 / 예산+7만 / 정숙성−15 / 필수 장소 반경+300m) → 신규 구역만 재수집 → 통과 수·점수·완화 비용으로 트랙 선택, 최대 2회 | `agents/critic.py` |
 | Deterministic Tool Use | 환산월세, 분위수, 월 교통비, 실질 월 주거비, 6축 점수, 하드 조건 — 전부 Python | `scoring.py`, `agents/scorer.py` |
+| Tool-using chat agent + verifier (ReAct + Reflection) | 대화 에이전트 ↔ ToolNode(카카오·국토부·계산·재검색) 루프 → 결정론적 검증기가 숫자·「이름」 대조, 실패 시 재작성 | `chat.py` |
 | Trade-off Synthesizer + 수치 가드레일 | 트레이드오프 문장은 결정론적으로 생성, LLM 서술은 FACTS에 없는 숫자가 나오면 재작성(1회) → 실패 시 템플릿 | `agents/synthesizer.py`, `llm.py` |
 
 ### 계산식 (`scoring.py`)

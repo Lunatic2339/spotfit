@@ -243,6 +243,14 @@ def planner_node(state: SpotFitState) -> dict:
         parsed["noise_sensitive"] = parsed["min_quietness"] > 0
     if req.get("preference_note"):
         t(f"둘러보기 찜 기반 선호 적용: {req['preference_note']}", "decision")
+    if req.get("required_places_override"):
+        # structured requirement from the chat agent: no re-parsing of the words
+        parsed["required_places"] = [dict(r) for r in req["required_places_override"]]
+        for r in parsed["required_places"]:
+            if r["keyword"] not in parsed["dynamic_keywords"]:
+                parsed["dynamic_keywords"] = [*parsed["dynamic_keywords"], r["keyword"]][-(MAX_KEYWORDS + 1):]
+        t(f"대화 에이전트가 넘긴 필수 장소 조건: {required_text(parsed['required_places'])}", "decision")
+        kw = parsed["dynamic_keywords"]
 
     top_w = sorted(parsed["weights"].items(), key=lambda kv: -kv[1])
     t("개인 가중치: " + ", ".join(f"{AXIS_LABEL[k]} {v:.2f}" for k, v in top_w if v > 0), "info")

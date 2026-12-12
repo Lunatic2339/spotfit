@@ -1,0 +1,57 @@
+{
+  "_note": "Candidate pool for 중앙대 다빈치캠퍼스 (안성). Zone centres come from Kakao Local: the two 원룸촌 centres are where convenience stores, 원룸 and realtors cluster west/south of the 후문, and the 안성 downtown centres are the densest cells of a 500 m grid scan (convenience stores, restaurants, 원룸; 2026-12). 읍·면 market dongs use MOLIT's '면 리' form. mock_commute values are ESTIMATES used only while no ODsay key is set; ODsay also does not know the school shuttle.",
+  "school": {
+    "name": "중앙대학교 다빈치캠퍼스",
+    "aliases": ["다빈치", "다빈치캠퍼스", "중앙대 다빈치", "중앙대 안성", "안성캠퍼스", "cau davinci", "davinci"],
+    "anchor": "중앙대학교 다빈치캠퍼스",
+    "lat": 37.00593,
+    "lng": 127.23072,
+    "lawd_cd": "41550",
+    "dong": "대덕면 내리"
+  },
+  "zones": [
+    {
+      "zone_id": "D1", "name": "후문 원룸촌·대학길", "tier": 1, "anchor": "",
+      "lat": 37.0023, "lng": 127.2245, "lawd_cd": "41550", "dong": "대덕면 내리", "market_dongs": ["대덕면 내리"],
+      "mock_commute": {"mode": "walk", "min": 12}
+    },
+    {
+      "zone_id": "D2", "name": "차골길 원룸촌", "tier": 1, "anchor": "",
+      "lat": 36.9990, "lng": 127.2265, "lawd_cd": "41550", "dong": "대덕면 내리", "market_dongs": ["대덕면 내리"],
+      "mock_commute": {"mode": "walk", "min": 15}
+    },
+    {
+      "zone_id": "D3", "name": "대덕면사무소·건지리", "tier": 1, "anchor": "대덕면 행정복지센터",
+      "lat": 37.01242, "lng": 127.23785, "lawd_cd": "41550", "dong": "대덕면 건지리", "market_dongs": ["대덕면 건지리"],
+      "mock_commute": {"mode": "transit", "min": 12, "fare": 1500, "transfers": 0, "summary": "버스 (추정)"}
+    },
+    {
+      "zone_id": "D4", "name": "한경대 원룸가·석정동", "tier": 1, "anchor": "",
+      "lat": 37.0135, "lng": 127.2620, "lawd_cd": "41550", "dong": "석정동", "market_dongs": ["석정동", "신건지동", "당왕동"],
+      "mock_commute": {"mode": "transit", "min": 18, "fare": 1500, "transfers": 0, "summary": "버스 (추정)"}
+    },
+    {
+      "zone_id": "D5", "name": "안성 구도심·중앙시장", "tier": 1, "anchor": "",
+      "lat": 37.0072, "lng": 127.2700, "lawd_cd": "41550", "dong": "인지동",
+      "market_dongs": ["인지동", "금산동", "구포동", "낙원동", "동본동", "서인동", "창전동", "명륜동", "숭인동", "봉산동", "연지동"],
+      "mock_commute": {"mode": "transit", "min": 20, "fare": 1500, "transfers": 0, "summary": "버스 (추정)"}
+    },
+    {
+      "zone_id": "D6", "name": "아양지구·아양동", "tier": 2, "anchor": "",
+      "lat": 37.0050, "lng": 127.2618, "lawd_cd": "41550", "dong": "아양동", "market_dongs": ["아양동", "옥산동"],
+      "mock_commute": {"mode": "transit", "min": 18, "fare": 1500, "transfers": 0, "summary": "버스 (추정)"}
+    },
+    {
+      "zone_id": "D7", "name": "공도읍 만정·마정리", "tier": 2, "anchor": "공도읍행정복지센터",
+      "lat": 37.00105, "lng": 127.17254, "lawd_cd": "41550", "dong": "공도읍 만정리",
+      "market_dongs": ["공도읍 만정리", "공도읍 마정리", "공도읍 진사리", "공도읍 승두리", "공도읍 용두리"],
+      "mock_commute": {"mode": "transit", "min": 25, "fare": 1500, "transfers": 0, "summary": "버스 (추정)"}
+    },
+    {
+      "zone_id": "D8", "name": "평택역·평택동", "tier": 2, "anchor": "평택역",
+      "lat": 36.99065, "lng": 127.08557, "lawd_cd": "41220", "dong": "평택동",
+      "market_dongs": ["평택동", "비전동", "통복동", "원평동"],
+      "mock_commute": {"mode": "transit", "min": 50, "fare": 1500, "transfers": 1, "summary": "버스 환승 (추정)"}
+    }
+  ]
+}

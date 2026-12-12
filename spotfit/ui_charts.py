@@ -182,6 +182,42 @@ def zone_map(
     return _fit(fig, points, 480)
 
 
+def chat_map(zones: dict, school: dict, hits: dict) -> go.Figure:
+    """Places the chat agent verified with Kakao: rings = search radius, violet = places."""
+    fig = go.Figure()
+    queried = [m for m in zones.values() if m["zone_id"] in hits["zone_ids"]]
+    for m in queried:
+        lats, lngs = _ring(m["lat"], m["lng"], hits["radius"])
+        fig.add_trace(go.Scattermap(lat=lats, lon=lngs, mode="lines", line=dict(color=PLACE_COLOR, width=1.5), hoverinfo="skip", showlegend=False))
+    if "school" in hits["zone_ids"]:
+        lats, lngs = _ring(school["lat"], school["lng"], hits["radius"])
+        fig.add_trace(go.Scattermap(lat=lats, lon=lngs, mode="lines", line=dict(color=PLACE_COLOR, width=1.5), hoverinfo="skip", showlegend=False))
+    places = hits["places"]
+    if places:
+        fig.add_trace(
+            go.Scattermap(
+                lat=[p["lat"] for p in places], lon=[p["lng"] for p in places], mode="markers+text",
+                marker=dict(size=10, color=PLACE_COLOR), text=[emoji(hits["keyword"])] * len(places),
+                textposition="top center", textfont=dict(size=13), name=f"{emoji(hits['keyword'])} {hits['keyword']} (카카오 확인)",
+                hovertemplate="%{customdata}<extra></extra>",
+                customdata=[f"<b>{p['name']}</b><br>{p['zone']}에서 {p['distance_m']}m<br>{p.get('address', '')}" for p in places],
+            )
+        )
+    others = list(zones.values())
+    fig.add_trace(
+        go.Scattermap(
+            lat=[m["lat"] for m in others], lon=[m["lng"] for m in others], mode="markers+text",
+            marker=dict(size=13, color=[RANK_COLOR[1] if m in queried else OTHER for m in others]),
+            text=[m["name"].split("·")[0] for m in others], textposition="bottom center",
+            textfont=dict(size=12, color=INK), name="생활권", hoverinfo="text",
+        )
+    )
+    fig.add_trace(_school_trace(school))
+    focus = queried or others
+    points = [(m["lat"], m["lng"]) for m in focus] + [(p["lat"], p["lng"]) for p in places] + [(school["lat"], school["lng"])]
+    return _fit(fig, points, 440)
+
+
 DIM_VALUE = {
     "cost": lambda m: f"{m['effective_cost'] / 10_000:.0f}만" if m["effective_cost"] is not None else "-",
     "commute": lambda m: f"{m['commute_min']}분",
