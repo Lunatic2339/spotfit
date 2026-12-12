@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+runs/
+eval/
+
+# Third-party API responses are not redistributed in this public repo
+# (Kakao / ODsay terms). Refill them locally with `uv run warm_cache.py`.
+# MOLIT rent deals (public data, data.go.kr) stay in data/cache/molit_rent/.
+data/cache/kakao_*/
+data/cache/odsay_*/

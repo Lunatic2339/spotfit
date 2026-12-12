@@ -1,0 +1,24 @@
+[project]
+name = "spotfit"
+version = "0.1.0"
+description = "IISD term project: SpotFit AI (preference-driven multi-agent for student housing zones)"
+requires-python = ">=3.11"
+dependencies = [
+    "langgraph>=1.0",
+    "langchain-openai>=1.0",
+    "python-dotenv>=1.0",
+    "requests>=2.31",
+    "streamlit>=1.40",
+    "plotly>=5.24",
+    "pandas>=2.2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

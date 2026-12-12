@@ -1,0 +1,91 @@
+{
+  "_note": "Curated candidate pool for 중앙대 서울캠퍼스. Coordinates are refined live through Kakao (anchor search + coord2regioncode) when a Kakao key is set. mock_* hints only shape SYNTHETIC fallback data when an API key is missing; they are not real measurements.",
+  "school": {
+    "name": "중앙대학교 서울캠퍼스",
+    "aliases": ["중앙대", "중앙대학교", "중대", "cau", "chung-ang", "chungang"],
+    "anchor": "중앙대학교 서울캠퍼스",
+    "lat": 37.5048,
+    "lng": 126.9571,
+    "lawd_cd": "11590",
+    "dong": "흑석동"
+  },
+  "zones": [
+    {
+      "zone_id": "Z1", "name": "흑석역·중앙대 정문", "tier": 1, "anchor": "흑석역 9호선",
+      "lat": 37.5088, "lng": 126.9634, "lawd_cd": "11590", "dong": "흑석동", "market_dongs": ["흑석동"],
+      "mock_market": {"converted_rent_man": 64, "deals_per_month": 7},
+      "mock_commute": {"mode": "walk", "min": 11},
+      "mock_poi": {"convenience": 0.8, "food": 0.85, "study": 0.8, "nightlife": 0.75, "gym": 0.6, "laundry": 0.7, "park": 0.3, "library": 0.3}
+    },
+    {
+      "zone_id": "Z2", "name": "상도역·중앙대 후문", "tier": 1, "anchor": "상도역 7호선",
+      "lat": 37.5028, "lng": 126.9479, "lawd_cd": "11590", "dong": "상도동", "market_dongs": ["상도동", "상도1동"],
+      "mock_market": {"converted_rent_man": 58, "deals_per_month": 12},
+      "mock_commute": {"mode": "walk", "min": 14},
+      "mock_poi": {"convenience": 0.8, "food": 0.7, "study": 0.6, "nightlife": 0.45, "gym": 0.7, "laundry": 0.6, "park": 0.4, "library": 0.4}
+    },
+    {
+      "zone_id": "Z3", "name": "노들역·본동", "tier": 1, "anchor": "노들역 9호선",
+      "lat": 37.5129, "lng": 126.9532, "lawd_cd": "11590", "dong": "본동", "market_dongs": ["본동"],
+      "mock_market": {"converted_rent_man": 56, "deals_per_month": 0.8},
+      "mock_commute": {"mode": "transit", "min": 13, "fare": 1550, "transfers": 0, "summary": "9호선 노들→흑석 + 도보"},
+      "mock_poi": {"convenience": 0.45, "food": 0.35, "study": 0.3, "nightlife": 0.15, "gym": 0.3, "laundry": 0.4, "park": 0.7, "library": 0.5}
+    },
+    {
+      "zone_id": "Z4", "name": "노량진역·노량진동", "tier": 1, "anchor": "노량진역 9호선",
+      "lat": 37.5139, "lng": 126.9426, "lawd_cd": "11590", "dong": "노량진동", "market_dongs": ["노량진동"],
+      "mock_market": {"converted_rent_man": 52, "deals_per_month": 10},
+      "mock_commute": {"mode": "transit", "min": 15, "fare": 1550, "transfers": 0, "summary": "9호선 노량진→흑석 + 도보"},
+      "mock_poi": {"convenience": 0.95, "food": 1.0, "study": 1.0, "nightlife": 0.85, "gym": 0.8, "laundry": 0.8, "park": 0.2, "library": 0.4}
+    },
+    {
+      "zone_id": "Z5", "name": "이수역·사당동", "tier": 1, "anchor": "총신대입구(이수)역 4호선",
+      "lat": 37.4867, "lng": 126.9821, "lawd_cd": "11590", "dong": "사당동", "market_dongs": ["사당동"],
+      "mock_market": {"converted_rent_man": 62, "deals_per_month": 9},
+      "mock_commute": {"mode": "transit", "min": 22, "fare": 1550, "transfers": 1, "summary": "4호선 이수→동작, 9호선 동작→흑석"},
+      "mock_poi": {"convenience": 0.85, "food": 0.9, "study": 0.7, "nightlife": 0.75, "gym": 0.8, "laundry": 0.6, "park": 0.3, "library": 0.3}
+    },
+    {
+      "zone_id": "Z6", "name": "신반포역·반포동", "tier": 1, "anchor": "신반포역 9호선",
+      "lat": 37.5033, "lng": 126.9958, "lawd_cd": "11650", "dong": "반포동", "market_dongs": ["반포동"],
+      "mock_market": {"converted_rent_man": 92, "deals_per_month": 4},
+      "mock_commute": {"mode": "transit", "min": 17, "fare": 1550, "transfers": 0, "summary": "9호선 신반포→흑석 + 도보"},
+      "mock_poi": {"convenience": 0.7, "food": 0.6, "study": 0.5, "nightlife": 0.3, "gym": 0.7, "laundry": 0.4, "park": 0.8, "library": 0.4}
+    },
+    {
+      "zone_id": "Z7", "name": "서울대입구역·봉천동", "tier": 2, "anchor": "서울대입구역 2호선",
+      "lat": 37.4812, "lng": 126.9527, "lawd_cd": "11620", "dong": "봉천동", "market_dongs": ["봉천동"],
+      "mock_market": {"converted_rent_man": 47, "deals_per_month": 20},
+      "mock_commute": {"mode": "transit", "min": 24, "fare": 1500, "transfers": 0, "summary": "버스 5511 서울대입구역→중앙대"},
+      "mock_poi": {"convenience": 1.0, "food": 1.0, "study": 0.9, "nightlife": 0.9, "gym": 0.9, "laundry": 0.8, "park": 0.3, "library": 0.3}
+    },
+    {
+      "zone_id": "Z8", "name": "신림역·신림동", "tier": 2, "anchor": "신림역 2호선",
+      "lat": 37.4842, "lng": 126.9297, "lawd_cd": "11620", "dong": "신림동", "market_dongs": ["신림동"],
+      "mock_market": {"converted_rent_man": 44, "deals_per_month": 25},
+      "mock_commute": {"mode": "transit", "min": 29, "fare": 1500, "transfers": 1, "summary": "버스 환승 1회 (추정)"},
+      "mock_poi": {"convenience": 1.0, "food": 1.0, "study": 0.9, "nightlife": 1.0, "gym": 0.9, "laundry": 0.9, "park": 0.4, "library": 0.3}
+    },
+    {
+      "zone_id": "Z9", "name": "보라매역·신대방동", "tier": 2, "anchor": "보라매역 7호선",
+      "lat": 37.4999, "lng": 126.9204, "lawd_cd": "11590", "dong": "신대방동", "market_dongs": ["신대방동"],
+      "mock_market": {"converted_rent_man": 53, "deals_per_month": 6},
+      "mock_commute": {"mode": "transit", "min": 22, "fare": 1550, "transfers": 0, "summary": "7호선 보라매→상도 + 도보"},
+      "mock_poi": {"convenience": 0.7, "food": 0.6, "study": 0.5, "nightlife": 0.35, "gym": 0.6, "laundry": 0.6, "park": 0.9, "library": 0.5}
+    },
+    {
+      "zone_id": "Z10", "name": "신풍역·신길동", "tier": 2, "anchor": "신풍역 7호선",
+      "lat": 37.5001, "lng": 126.9090, "lawd_cd": "11560", "dong": "신길동", "market_dongs": ["신길동"],
+      "mock_market": {"converted_rent_man": 49, "deals_per_month": 10},
+      "mock_commute": {"mode": "transit", "min": 24, "fare": 1550, "transfers": 0, "summary": "7호선 신풍→상도 + 도보"},
+      "mock_poi": {"convenience": 0.65, "food": 0.55, "study": 0.4, "nightlife": 0.3, "gym": 0.5, "laundry": 0.6, "park": 0.5, "library": 0.4}
+    },
+    {
+      "zone_id": "Z11", "name": "대림역·대림동", "tier": 2, "anchor": "대림역 7호선",
+      "lat": 37.4930, "lng": 126.8970, "lawd_cd": "11560", "dong": "대림동", "market_dongs": ["대림동"],
+      "mock_market": {"converted_rent_man": 45, "deals_per_month": 8},
+      "mock_commute": {"mode": "transit", "min": 27, "fare": 1550, "transfers": 0, "summary": "7호선 대림→상도 + 도보"},
+      "mock_poi": {"convenience": 0.8, "food": 0.85, "study": 0.4, "nightlife": 0.6, "gym": 0.5, "laundry": 0.7, "park": 0.3, "library": 0.3}
+    }
+  ]
+}
