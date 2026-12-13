@@ -234,10 +234,17 @@ def planner_node(state: SpotFitState) -> dict:
     )
     if parsed["required_places"]:
         t(f"필수 장소 조건(하드): {required_text(parsed['required_places'])} → 카카오 반경 검색으로 검증", "decision")
-    if not kw and req.get("default_keywords"):
-        # browse handoff: the text names no place, so keep comparing the places the student saw while liking zones
-        kw = parsed["dynamic_keywords"] = list(req["default_keywords"])
-        t(f"성향 입력에 장소가 없어 둘러보기에서 본 장소를 그대로 비교: {kw}", "info")
+    extra = [k for k in req.get("default_keywords") or [] if k not in kw]
+    if extra:
+        # step ② search: keep comparing the places the student saw while browsing
+        kw = parsed["dynamic_keywords"] = [*kw, *extra]
+        t(f"둘러보기에서 본 장소도 함께 비교: {extra}", "info")
+    if req.get("required_places_override") is not None:
+        # structured conditions from step ②: no re-parsing of the words
+        parsed["required_places"] = [dict(r) for r in req["required_places_override"]]
+        kw = parsed["dynamic_keywords"] = [*kw, *(r["keyword"] for r in parsed["required_places"] if r["keyword"] not in kw)]
+        if parsed["required_places"]:
+            t(f"② 조건 걸기의 필수 장소 조건(하드): {required_text(parsed['required_places'])}", "decision")
 
     # Browse-mode overrides: what the student liked beats what the text implied
     if req.get("weights_override"):
@@ -276,7 +283,7 @@ def planner_node(state: SpotFitState) -> dict:
     refined, reserve, source = plan_zones(school, pool, t, seed_ids=seeds)
     seeded = [z["name"] for z in refined if z["zone_id"] in seeds and z.get("tier", 1) != 1]
     if seeded:
-        t(f"찜한 외곽 생활권 {', '.join(seeded)}을(를) 1차 후보에 추가", "info")
+        t(f"②에서 조건을 통과한 외곽 생활권 {', '.join(seeded)}을(를) 1차 후보에 추가", "info")
     t(
         f"1차 후보 {len(refined)}개 생활권 생성 ({source}): " + ", ".join(z["name"] for z in refined),
         "decision",

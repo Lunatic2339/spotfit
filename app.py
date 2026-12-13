@@ -3,10 +3,13 @@
     uv run streamlit run app.py
 
 One flow in two steps:
-    ① 둘러보기        no conditions: every zone around the school, archetypes, places on the
-                      map; like a few zones -> inferred preferences
-    ② 조건 확인·검색  the inferred conditions, prefilled and editable -> Planner -> workers ->
-                      Scorer -> Critic (Loop B) -> Top 3
+    ① 둘러보기   no conditions: every zone around the school (rent, commute time and cost,
+                 noise, amenities), archetypes, places on the map; like a few zones ->
+                 inferred budget / commute / quietness
+    ② 조건 걸기  conditions added one at a time (typed or one click); zones that break one
+                 drop out with the reason; under 2 left, the critic's relaxations (Loop B)
+                 are offered; then the agent search (Planner -> workers -> Scorer -> Critic
+                 -> Synthesizer) writes the Top 3 report for those conditions
 A student who already knows their conditions can skip straight to step ②, and the demo
 scenarios (Loop B) are loaded from 실행 설정.
 Right column: live agent trace for the current step.
@@ -20,11 +23,11 @@ import json
 import pandas as pd
 import streamlit as st
 
-from spotfit import trace, zones
-from spotfit.config import RADIUS_M, settings
-from spotfit.explore import DIM_LABEL, DIMS, dim_scores, infer_preferences
+from spotfit import filters, trace, zones
+from spotfit.config import MIN_PASSED_ZONES, RADIUS_M, REQUIRED_PLACE_M, WALK_M_PER_MIN, settings
+from spotfit.explore import BASE_WEIGHTS, DIM_LABEL, DIMS, dim_scores, infer_preferences
 from spotfit.runner import DEMO_REQUEST, run, run_explore
-from spotfit.scoring import AXIS_LABEL, fmt_man
+from spotfit.scoring import AXIS_LABEL, composite, fmt_man, place_status
 from spotfit.ui_charts import RANK_COLOR, cost_bars, emoji, explore_map, radar, zone_map
 
 st.set_page_config(page_title="SpotFit AI", page_icon="🏠", layout="wide")
@@ -86,21 +89,31 @@ CSS = """
 .sf-step {padding:3px 10px; border-radius:999px; background:#f1f3f5; color:#888;}
 .sf-step.on {background:#257de0; color:#fff; font-weight:600;}
 .sf-steps .arrow {color:#bbb;}
+.sf-arrow {color:#aaa; margin:0 6px 0 0; font-size:0.85rem;}
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
 
-BROWSE, SEARCH = "① 둘러보기", "② 조건 확인·검색"
+BROWSE, SEARCH = "① 둘러보기", "② 조건 걸기"
 DATA_MODES = ["auto", "offline", "refresh", "mock"]
 STAGES = {BROWSE: ["Planner", "Workers", "Profiler"], SEARCH: ["Planner", "Workers", "Scorer", "Critic", "Synthesizer"]}
 WORKER_AGENTS = {"Market", "Commute", "Commercial"}
 SOURCE_LABEL = {"live": "실시간 API", "cache": "API 캐시", "synthetic": "SYNTHETIC", "computed": "계산"}
-RELAXED_DEMO = {
-    **DEMO_REQUEST,
-    "max_budget_krw": 600_000,
-    "max_commute_min": 25,
-    "lifestyle_text": "공원 산책 좋아하고 코인빨래방 가까우면 좋겠어요. 술집 많은 번화가는 별로.",
+# Presentation scenarios (실행 설정). "불가능" = DEMO_REQUEST's conditions: nothing passes -> Loop B
+DEMO_CONDITIONS = {
+    "불가능": [
+        {"type": "budget", "value": DEMO_REQUEST["max_budget_krw"]},
+        {"type": "commute", "value": DEMO_REQUEST["max_commute_min"]},
+        {"type": "quiet", "value": filters.QUIET_DEFAULT},
+        {"type": "place", "keyword": "헬스장", "max_m": REQUIRED_PLACE_M},
+    ],
+    "여유": [
+        {"type": "budget", "value": 600_000},
+        {"type": "commute", "value": 25},
+        {"type": "place", "keyword": "코인빨래방", "max_m": REQUIRED_PLACE_M},
+    ],
 }
+CONDITION_ICON = {"budget": "💰", "commute": "🚌", "quiet": "🌙"}
 
 ss = st.session_state
 
@@ -112,9 +125,6 @@ DEFAULTS = {
     "ui_mode": BROWSE,
     "in_school": DEMO_REQUEST["school_name"],
     "in_days": DEMO_REQUEST["commute_days_per_week"],
-    "in_budget": DEMO_REQUEST["max_budget_krw"] // 10_000,
-    "in_commute": DEMO_REQUEST["max_commute_min"],
-    "in_text": DEMO_REQUEST["lifestyle_text"],
     "ex_text": "",
     "ex_dim": "cost",
     "ex_layers": [],
@@ -131,6 +141,8 @@ for key, value in DEFAULTS.items():
 for key in list(ss.keys()):
     if key in DEFAULTS or str(key).startswith("like_"):
         ss[key] = ss[key]
+ss.setdefault("conds", [])  # step ② conditions, in the order they were added
+ss.setdefault("sr_view", "filter")  # step ②: "filter" (conditions) | "result" (agent search)
 
 
 def go_to(step: str) -> None:
@@ -138,47 +150,76 @@ def go_to(step: str) -> None:
     ss.scroll_top = True
 
 
-def load_scenario(req: dict) -> None:
-    """Presentation scenarios (실행 설정): fill step ② and wait for the search click."""
-    ss.update(
-        in_school=req["school_name"],
-        in_days=req["commute_days_per_week"],
-        in_budget=int(req["max_budget_krw"] / 10_000),
-        in_commute=req["max_commute_min"],
-        in_text=req["lifestyle_text"],
-        pref_override=None,
-        result=None,
-    )
-    go_to(SEARCH)
-
-
-def apply_preferences(pref: dict, keywords: list[str]) -> None:
-    """Like basket -> step ② with the inferred conditions filled in, for the student to check."""
-    ss.in_budget = int(min(200, max(20, pref["max_budget_krw"] // 10_000)))
-    ss.in_commute = int(min(60, max(5, pref["max_commute_min"])))
-    ss.in_days = pref["commute_days_per_week"]
-    ss.in_text = ss.ex_text
-    ss.pref_override = {
-        "weights": pref["weights"],
-        "weights_text": pref["weights_text"],
-        "min_quietness": pref["min_quietness"],
-        "seed_zone_ids": pref["liked"],
-        "note": pref["summary"],
-        "names": pref["liked_names"],
-        "keywords": list(keywords),
-        "budget": ss.in_budget,
-        "commute": ss.in_commute,
-    }
+def start_conditions(conds: list[dict], preference: dict | None = None) -> None:
+    ss.conds = [dict(c) for c in conds]
+    ss.pref_override = preference
     ss.result = None
+    ss.sr_view = "filter"
     go_to(SEARCH)
+
+
+def load_scenario(name: str) -> None:
+    """Presentation scenarios (실행 설정): step ② with the scenario's conditions."""
+    ss.in_school = DEMO_REQUEST["school_name"]
+    ss.in_days = DEMO_REQUEST["commute_days_per_week"]
+    start_conditions([{**c, "source": "데모"} for c in DEMO_CONDITIONS[name]])
+
+
+def apply_preferences(pref: dict, required: list[dict]) -> None:
+    """Like basket -> step ② starting from the inferred conditions, one chip each."""
+    conds = [
+        {"type": "budget", "value": pref["max_budget_krw"], "source": "찜 추론"},
+        {"type": "commute", "value": pref["max_commute_min"], "source": "찜 추론"},
+    ]
+    if pref["min_quietness"]:
+        conds.append({"type": "quiet", "value": pref["min_quietness"], "source": "찜 추론"})
+    conds += [{"type": "place", "keyword": r["keyword"], "max_m": r["max_m"], "source": "둘러보기 입력"} for r in required]
+    start_conditions(conds, {"weights": pref["weights"], "note": pref["summary"], "names": pref["liked_names"]})
 
 
 def clear_preferences() -> None:
     ss.pref_override = None
 
 
+def note(kind: str, text: str) -> None:
+    ss.cond_msg = (kind, text)
+
+
+def add_typed_condition() -> None:
+    text = (ss.get("cond_input") or "").strip()
+    if not text:
+        return
+    ex = ss.get("explore_result")
+    new = filters.parse(text, ex["explore"]["keywords"] if ex else [])
+    if not new:
+        note("warn", f"'{text}'에서 조건을 찾지 못했어요. 예: 예산 50만 · 통학 20분 · 헬스장 도보 5분 · 밤에 조용한 곳")
+        return
+    ss.conds, notes = filters.merge(ss.conds, [{**c, "source": "입력"} for c in new])
+    note("ok", " · ".join(notes))
+
+
+def add_condition(c: dict) -> None:
+    ss.conds, notes = filters.merge(ss.conds, [dict(c)])
+    note("ok", " · ".join(notes))
+
+
+def remove_condition(i: int) -> None:
+    note("ok", f"{filters.label(ss.conds[i])} 조건을 뺐어요")
+    ss.conds = ss.conds[:i] + ss.conds[i + 1 :]
+
+
+def use_conditions(conds: list[dict], what: str) -> None:
+    ss.conds = [dict(c) for c in conds]
+    note("ok", f"Critic 완화안 적용: {what}")
+
+
 def request_search() -> None:
     ss.autorun = True
+
+
+def show_conditions() -> None:
+    ss.sr_view = "filter"
+    ss.scroll_top = True
 
 
 def chip(text: str, kind: str = "") -> str:
@@ -211,27 +252,24 @@ with st.sidebar:
         )
         go_explore = st.button("🗺️ 주변 생활권 둘러보기", type="primary", width="stretch")
         st.divider()
-        if ss.get("pref_override") or ss.get("result"):
-            st.button("② 조건 확인으로 →", on_click=go_to, args=(SEARCH,), width="stretch")
+        if ss.get("explore_result"):
+            st.caption("찜하지 않고 바로 조건을 걸어도 돼요.")
+            st.button("② 조건 걸기로 →", on_click=go_to, args=(SEARCH,), width="stretch")
         else:
-            st.caption("예산·통학 조건을 이미 알고 있다면 둘러보기 없이 바로 검색할 수 있어요.")
-            st.button("조건 바로 입력 →", on_click=go_to, args=(SEARCH,), width="stretch")
+            st.caption("예산·통학 조건을 이미 알고 있다면 바로 조건을 걸어도 돼요. 주변 상권 조사는 자동으로 먼저 합니다.")
+            st.button("조건 바로 걸기 →", on_click=go_to, args=(SEARCH,), width="stretch")
     else:
         st.button("← ① 둘러보기로", on_click=go_to, args=(BROWSE,), width="stretch")
-        st.subheader("검색 조건")
+        st.subheader("조건 걸기")
+        st.caption(f"{ss.in_school} · 주 {ss.in_days}회 등교 (①에서 바꿀 수 있어요)")
+        st.caption("조건을 하나씩 걸면 맞지 않는 상권이 사유와 함께 빠집니다. 조건은 ✕로 언제든 뺄 수 있어요.")
         po = ss.get("pref_override")
-        st.caption("찜에서 추론한 값이 채워져 있어요. 확인하고 고친 뒤 검색하세요." if po else "예산·통학·생활 성향을 입력하고 검색하세요.")
-        st.text_input("학교", key="in_school", help=pool_help)
-        st.slider("주당 등교 횟수", 1, 6, key="in_days")
-        st.number_input("예산: 환산월세 상한 (만 원)", 20, 200, step=1, key="in_budget", help="환산월세 = 월세 + 보증금 × 4.5% ÷ 12")
-        st.slider("최대 편도 통학 (분)", 5, 60, key="in_commute")
-        st.text_area("생활 성향 (자유 입력)", key="in_text", height=110, help="'헬스장 필수', '도보 5분 안에 코인빨래방'처럼 쓰면 필수 장소 조건이 됩니다")
         if po:
-            st.info(f"♥ 찜 기반 선호 적용 중: {', '.join(po['names'])}", icon="🗺️")
-            st.button("찜 기반 선호 해제", on_click=clear_preferences, width="stretch")
-        go_search = st.button("🔎 이 조건으로 에이전트 검색", type="primary", width="stretch")
-        if ss.pop("autorun", False):
-            go_search = True
+            st.info(f"♥ 찜 기반 가중치로 순위를 매기는 중: {', '.join(po['names'])}", icon="🗺️")
+            st.button("찜 기반 가중치 해제", on_click=clear_preferences, width="stretch")
+        go_search = ss.pop("autorun", False) and bool(ss.get("explore_result"))
+        # step ② filters the browsed zones: survey them first if that has not been done for this school
+        go_explore = ss.get("explore_key") != (ss.in_school, ss.in_days)
     if go_explore or go_search:
         ss.scroll_top = True
 
@@ -242,10 +280,10 @@ with st.sidebar:
         )
         st.toggle("LLM 사용 (Planner·Synthesizer)", key="set_llm", disabled=not settings.openai_key)
         st.slider("Fake-Live 속도 (이벤트당 초)", 0.0, 0.8, step=0.05, key="set_delay")
-        st.caption("발표용 시나리오 (② 조건 확인에 채움)")
+        st.caption("발표용 시나리오 (② 조건 걸기에 조건을 채움)")
         c1, c2 = st.columns(2)
-        c1.button("데모: 불가능 조건", on_click=load_scenario, args=(DEMO_REQUEST,), width="stretch", help="원래 조건 0곳 → Loop B 완화 시연")
-        c2.button("예시: 여유 조건", on_click=load_scenario, args=(RELAXED_DEMO,), width="stretch")
+        c1.button("데모: 불가능 조건", on_click=load_scenario, args=("불가능",), width="stretch", help="남은 상권 0곳 → Critic 완화안 · Loop B 시연")
+        c2.button("예시: 여유 조건", on_click=load_scenario, args=("여유",), width="stretch")
 
 
 # ---------------------------------------------------------------------------
@@ -310,19 +348,19 @@ def render_trace(events: list[dict], stages: list[str]) -> None:
     stage_ph.markdown(f'<div class="sf-stages">{"".join(pills)}</div>', unsafe_allow_html=True)
 
 
-def apply_settings() -> None:
+def apply_data_settings() -> None:
     settings.data_mode = ss.set_mode
     settings.use_llm = "auto" if ss.set_llm else "off"
+
+
+def execute(kind: str, fn, request: dict, stages: list[str]) -> dict | None:
+    apply_data_settings()
     trace.set_delay(ss.set_delay)
-
-
-def execute(kind: str, fn, request: dict) -> dict | None:
-    apply_settings()
     events: list[dict] = []
 
     def on_event(ev: dict) -> None:
         events.append(ev)
-        render_trace(events, STAGES[mode])
+        render_trace(events, stages)
 
     result = None
     with left:
@@ -337,30 +375,21 @@ def execute(kind: str, fn, request: dict) -> dict | None:
 
 
 if go_explore:
-    res = execute("browse", run_explore, {"school_name": ss.in_school, "commute_days_per_week": ss.in_days, "lifestyle_text": ss.ex_text})
+    ss.explore_key = (ss.in_school, ss.in_days)
+    request = {"school_name": ss.in_school, "commute_days_per_week": ss.in_days, "lifestyle_text": ss.ex_text}
+    res = execute("browse", run_explore, request, STAGES[BROWSE])
     ss.explore_result = res
     if res:
         ss.ex_layers = list(res["explore"]["keywords"][:2])
 elif go_search:
-    request = {
-        "school_name": ss.in_school,
-        "commute_days_per_week": ss.in_days,
-        "max_budget_krw": int(ss.in_budget) * 10_000,
-        "max_commute_min": ss.in_commute,
-        "lifestyle_text": ss.in_text,
-    }
-    po = ss.get("pref_override")
-    if po:
-        request.update(
-            weights_override=po["weights"],
-            min_quietness_override=po["min_quietness"],
-            seed_zone_ids=po["seed_zone_ids"],
-            preference_note=po["note"],
-            default_keywords=po.get("keywords") or [],
-        )
-    res = execute("search", run, request)
+    ex = ss.explore_result
+    request = filters.search_request(
+        ss.conds, ex["zone_evaluations"], ss.in_school, ss.in_days, ex["explore"]["keywords"], ss.get("pref_override")
+    )
+    res = execute("search", run, request, STAGES[SEARCH])
     ss.result = res
     if res:
+        ss.sr_view = "result"
         required = [r["keyword"] for r in res["user_profile"].get("required_places", [])]
         ss.sr_layers = required or list(res["user_profile"]["dynamic_keywords"][:2])
 else:
@@ -417,7 +446,8 @@ def _cell(label: str, value: str, sub: str = "", bad: bool = False) -> str:
     )
 
 
-def browse_card(m: dict, keywords: list[str]) -> str:
+def browse_card(m: dict, keywords: list[str], required: list[dict] | None = None) -> str:
+    """required: place conditions to mark ✓/✗ (step ②); default = the browse input's."""
     a, rent, cc = m["archetype"], m["rent"], m["commute_cost"]
     mode_txt = "도보" if m["commute_mode"] == "walk" else f"대중교통 · 환승 {m['transfers']}"
     src = main_source(m["sources"]["market"])
@@ -431,7 +461,7 @@ def browse_card(m: dict, keywords: list[str]) -> str:
         _cell("150m 소음시설", f"{sum(m['noise_counts'].values())}곳", f"정숙성 {m['scores']['quietness']:.0f}점"),
         _cell("편의점·식당·카페", " · ".join(str(v) for v in m["amenity_counts"].values()), "400m 이내"),
     ]
-    status = {s["keyword"]: s for s in m.get("required_status", [])}
+    status = {s["keyword"]: s for s in (place_status(m, required) if required is not None else m.get("required_status", []))}
     for kw in keywords:
         entry = m.get("places", {}).get(kw) or {}
         nearest, st_ = entry.get("nearest_m"), status.get(kw)
@@ -492,7 +522,7 @@ def render_browse(res: dict) -> None:
                 + chip("가중치: " + pref["weights_text"]),
                 unsafe_allow_html=True,
             )
-            st.button("이 선호로 ② 조건 확인 →", type="primary", on_click=apply_preferences, args=(pref, keywords))
+            st.button("이 선호로 ② 조건 걸기 →", type="primary", on_click=apply_preferences, args=(pref, req))
 
     order = sorted(metrics.values(), key=lambda m: -dim_scores(m)[ss.ex_dim])
     st.markdown(f"##### 생활권 카드 · {DIM_LABEL[ss.ex_dim]} 좋은 순")
@@ -659,60 +689,192 @@ def render_search(final: dict) -> None:
 
 BROWSE_INTRO = """
 #### 어디부터 봐야 할지 모르겠다면, 먼저 둘러보세요
-학교만 고르고 **주변 생활권 둘러보기**를 누르면 에이전트들이 주변 동네를 전부 조사합니다.
+학교만 고르고 **주변 생활권 둘러보기**를 누르면 에이전트들이 주변 상권을 전부 조사합니다.
 
-- 동네마다 **실거래 기반 실질 월 주거비 · 통학 시간 · 소음 · 상권**을 보여주고 💰가성비형 · 🚶통학 최강형 · 🌙조용한 주거형 · 🍜상권 풍부형으로 분류합니다
-- '헬스장 도보 5분 이내 필수'처럼 적으면 그 장소들의 **실제 위치를 지도에** 띄우고 동네별 충족 여부를 표시합니다
-- 마음에 드는 동네를 **♥ 찜**하면 공통점을 분석해 선호를 추론하고, **② 조건 확인**에서 추론값을 고친 뒤 에이전트 검색으로 이어집니다
+- 상권마다 **실거래 시세 · 학교까지 통학 시간과 교통비 · 소음 · 편의시설**을 보여주고 💰가성비형 · 🚶통학 최강형 · 🌙조용한 주거형 · 🍜상권 풍부형으로 분류합니다
+- '헬스장 도보 5분 이내 필수'처럼 적으면 그 장소들의 **실제 위치를 지도에** 띄우고 상권별 충족 여부를 표시합니다
+- 마음에 드는 곳을 **♥ 찜**하면 공통점에서 예산·통학·정숙성을 추론해 **② 조건 걸기**의 첫 조건으로 넣어 드립니다
 
-예산·통학 조건을 이미 알고 있다면 왼쪽 아래 버튼으로 **②** 단계로 바로 건너뛸 수 있어요.
-"""
-PIPELINE = """
-###### 검색하면 이렇게 진행돼요
-1. **Planner** 자연어 성향 → 가중치 · 동적 상권 키워드 · 필수 장소 · 1차 후보 생활권
-2. **Market · Commute · Commercial** 국토부 실거래가 · ODsay · 카카오 로컬을 구역별 병렬 호출 (Loop A: 표본 부족 시 기간 확장)
-3. **Scorer** 환산월세 · 실질 월 주거비 · 6축 점수 · 하드 조건을 Python으로 계산
-4. **Critic** 조건 충족 구역이 부족하면 탈락 원인을 진단하고 완화 트랙을 재탐색 (Loop B)
-5. **Synthesizer** Top 3 · 트레이드오프 · 실제 매물 링크
+조건을 이미 알고 있다면 왼쪽 아래 버튼으로 **②** 단계로 바로 건너뛸 수 있어요.
 """
 
 
-def render_confirm() -> None:
-    """Step ② before a search: what will be searched, and where it came from."""
-    po = ss.get("pref_override")
-    st.markdown("#### 검색 조건 확인")
-    with st.container(border=True):
-        if po:
-            st.markdown(
-                f'<div class="sf-pref"><b>♥ 찜 {len(po["names"])}곳</b>: {html.escape(", ".join(po["names"]))}<br>'
-                f"{html.escape(po['note'])}</div>",
-                unsafe_allow_html=True,
-            )
+def cond_icon(c: dict) -> str:
+    return emoji(c["keyword"]) if c["type"] == "place" else CONDITION_ICON[c["type"]]
+
+
+def short(name: str) -> str:
+    return name.split("·")[0]
+
+
+def quick_conditions(metrics: dict, ex: dict, conds: list[dict]) -> list[tuple[dict, str]]:
+    """One-click conditions for the slots that are still empty, from the local market."""
+    taken = {(c["type"], c.get("keyword")) for c in conds}
+    out = []
+    if ("budget", None) not in taken and ex.get("budget_ref"):
+        value = int(round(ex["budget_ref"] / 10_000) * 10_000)
+        out.append(({"type": "budget", "value": value}, f"💰 예산 {fmt_man(value)} (시세 중앙값)"))
+    if ("commute", None) not in taken:
+        times = sorted(m["commute_min"] for m in metrics.values())
+        value = max(10, int(round(times[len(times) // 2] / 5) * 5))
+        out.append(({"type": "commute", "value": value}, f"🚌 통학 {value}분 이내"))
+    if ("quiet", None) not in taken:
+        out.append(({"type": "quiet", "value": filters.QUIET_DEFAULT}, "🌙 밤에 조용한 곳"))
+    for kw in ex["keywords"]:
+        if ("place", kw) not in taken:
+            out.append(({"type": "place", "keyword": kw, "max_m": 5 * WALK_M_PER_MIN}, f"{emoji(kw)} {kw} 5분"))
+    return [({**c, "source": "제안"}, text) for c, text in out]
+
+
+def filter_events(metrics: dict, conds: list[dict], out: dict, sug: dict | None, fetched: list[str]) -> list[dict]:
+    """Right-column log for step ②: the same deterministic checks the Scorer runs, and the
+    critic's relaxation analysis (Loop B) when too few zones are left."""
+    ev = [{"agent": "Profiler", "level": "info", "msg": f"둘러보기에서 조사한 상권 {len(metrics)}곳에서 시작 (실거래·통학·소음·상권은 계산 완료)"}]
+    if fetched:
+        ev.append({"agent": "Commercial", "level": "tool", "msg": f"새 장소 조건 {fetched} → 상권 {len(metrics)}곳 카카오 반경 검색"})
+    for step in out["steps"]:
+        c = step["condition"]
+        names = ", ".join(short(metrics[z]["name"]) for z in step["removed"]) or "없음"
+        ev.append({
+            "agent": "Scorer",
+            "level": "result",
+            "msg": f"{filters.label(c)} ({c.get('source', '입력')}) → 걸리는 곳 {len(step['failed'])}곳, 새로 탈락 {len(step['removed'])}곳({names}) · 남은 {step['left']}곳",
+        })
+    if sug:
+        ev.append({"agent": "Critic", "level": "warn", "msg": f"남은 상권 {sug['left']}곳 < {MIN_PASSED_ZONES}곳 — 탈락 사유 진단: {sug['diagnosis']}"})
+        if sug["options"]:
+            tried = " / ".join(f"{o['label']} → {len(o['remaining'])}곳" for o in sug["options"][:4])
+            ev.append({"agent": "Critic", "level": "reflect", "msg": f"[Loop B] Reflection #1: 완화안 비교 — {tried}"})
+            best = sug["options"][0]
+            names = ", ".join(short(metrics[z]["name"]) for z in best["remaining"][:4])
+            ev.append({"agent": "Critic", "level": "decision", "msg": f"추천: {best['label']} → {len(best['remaining'])}곳({names})"})
         else:
-            st.markdown("왼쪽에 예산·통학·생활 성향을 입력하세요. 둘러보기에서 동네를 찜하면 이 값들이 자동으로 채워집니다.")
+            ev.append({"agent": "Critic", "level": "warn", "msg": "완화해도 늘어나는 상권이 없음 — 조건을 빼야 함"})
+    return ev
 
-        def inferred(current: int, key: str, unit: str) -> str:
-            return f" (찜 추론 {po[key]}{unit}에서 수정)" if po and po.get(key) not in (None, current) else ""
 
-        chips = [
-            chip(f"{ss.in_school} · 주 {ss.in_days}회 등교"),
-            chip(f"예산(환산월세) ≤ {ss.in_budget}만 원{inferred(ss.in_budget, 'budget', '만')}", "like" if po else "on"),
-            chip(f"편도 통학 ≤ {ss.in_commute}분{inferred(ss.in_commute, 'commute', '분')}", "like" if po else "on"),
-        ]
-        if po:
-            chips.append(chip(f"정숙성 ≥ {po['min_quietness']}" if po["min_quietness"] else "소음 조건 없음", "like"))
-            if po.get("weights_text"):
-                chips.append(chip("가중치: " + po["weights_text"]))
-        st.markdown("".join(chips), unsafe_allow_html=True)
-        text = ss.in_text.strip()
-        if text:
-            st.markdown(f'<div class="sf-pref">생활 성향: “{html.escape(text)}”</div>', unsafe_allow_html=True)
-        if po and po.get("keywords"):
-            places = " · ".join(f"{emoji(k)} {k}" for k in po["keywords"])
-            st.caption(f"성향 칸에 장소를 적지 않으면 둘러보기에서 본 장소({places})를 그대로 비교합니다.")
-        st.button("🔎 이 조건으로 에이전트 검색", type="primary", on_click=request_search, key="confirm_search")
-        st.caption("조건은 왼쪽에서 고칠 수 있어요.")
-    st.markdown(PIPELINE)
+def render_filter(res: dict) -> None:
+    metrics, ex, school = res["zone_evaluations"], res["explore"], res["school"]
+    synthetic_banner(res["run_meta"])
+    conds = ss.conds
+    apply_data_settings()
+    fetched = filters.ensure_places(metrics, conds)
+    out = filters.apply(metrics, conds)
+    po = ss.get("pref_override")
+    weights = po["weights"] if po else BASE_WEIGHTS
+    ranked = sorted(out["remaining"], key=lambda z: -composite(metrics[z]["scores"], weights))
+    liked = {z for z in metrics if ss.get(f"like_{z}")}
+    total = len(metrics)
+
+    st.markdown(f"#### {school['name']} 주변 상권 · 남은 {len(ranked)}/{total}곳")
+    funnel = [chip(f"전체 {total}곳")] + [
+        chip(f"{cond_icon(s['condition'])} {filters.label(s['condition'])} → {s['left']}곳", "on") for s in out["steps"]
+    ]
+    st.markdown('<span class="sf-arrow">→</span>'.join(funnel), unsafe_allow_html=True)
+    lost = [metrics[z]["name"] for z in liked if z in out["reasons"]]
+    if lost:
+        st.caption(f"♥ 찜한 {', '.join(lost)}이(가) 조건에 걸려 빠졌어요. 아래 '빠진 상권'에서 사유를 볼 수 있어요.")
+
+    with st.form("cond_form", clear_on_submit=True, border=False):
+        c1, c2 = st.columns([5, 1], vertical_alignment="bottom")
+        c1.text_input(
+            "조건 추가",
+            key="cond_input",
+            placeholder="예: 예산 50만 · 통학 20분 · 헬스장 도보 5분 · 밤에 조용한 곳",
+            help="예산(만 원), 통학(분), 정숙성(조용한 곳), 장소(헬스장·스터디카페·코인빨래방·공원·도서관 ...). 같은 종류를 다시 쓰면 값이 바뀝니다.",
+        )
+        c2.form_submit_button("추가", on_click=add_typed_condition, width="stretch")
+    msg = ss.pop("cond_msg", None)
+    if msg:
+        (st.caption if msg[0] == "ok" else st.warning)(("✓ " if msg[0] == "ok" else "") + msg[1])
+    quick = quick_conditions(metrics, ex, conds)
+    if quick:
+        st.caption(f"빠른 추가 · 장소는 도보 5분({5 * WALK_M_PER_MIN}m) 이내, 조용한 곳은 정숙성 {filters.QUIET_DEFAULT}점 이상")
+        cols = st.columns(min(3, len(quick)))
+        for i, (c, text) in enumerate(quick[:8]):
+            cols[i % len(cols)].button(text, key=f"quick_{i}", on_click=add_condition, args=(c,), width="stretch")
+
+    if conds:
+        with st.container(border=True):
+            for i, step in enumerate(out["steps"]):
+                c = step["condition"]
+                a, b, x = st.columns([5, 4, 1], vertical_alignment="center")
+                a.markdown(
+                    f"{cond_icon(c)} **{html.escape(filters.label(c))}** {chip(c.get('source', '입력'))}",
+                    unsafe_allow_html=True,
+                )
+                names = ", ".join(short(metrics[z]["name"]) for z in step["failed"])
+                b.markdown(
+                    f'<div class="sf-pc">걸리는 곳 {len(step["failed"])}곳' + (f": {html.escape(names)}" if names else "") + "</div>",
+                    unsafe_allow_html=True,
+                )
+                x.button("✕", key=f"rm_{i}", on_click=remove_condition, args=(i,), help="이 조건 빼기")
+    else:
+        st.info("아직 건 조건이 없어요. 위에 입력하거나 제안 버튼으로 하나씩 걸어 보세요.", icon="➕")
+
+    sug = filters.suggest(metrics, conds)
+    if sug:
+        with st.container(border=True):
+            head = "조건을 모두 만족하는 상권이 없어요." if sug["left"] == 0 else f"조건을 모두 만족하는 상권이 {sug['left']}곳뿐이에요."
+            st.markdown(f"**🔁 Critic · Loop B** — {head} 탈락 사유: {sug['diagnosis']}")
+            for j, o in enumerate(sug["options"][:4]):
+                a, b = st.columns([7, 2], vertical_alignment="center")
+                names = ", ".join(short(metrics[z]["name"]) for z in o["remaining"][:4])
+                a.markdown(f"{'⭐ ' if j == 0 else ''}**{html.escape(o['label'])}** → {len(o['remaining'])}곳 ({html.escape(names)})")
+                b.button("적용", key=f"relax_{j}", on_click=use_conditions, args=(o["conditions"], o["label"]), width="stretch")
+            if not sug["options"]:
+                st.caption("어떤 조건을 완화하거나 빼도 늘어나는 상권이 없어요.")
+
+    st.button(
+        f"🔎 남은 {len(ranked)}곳으로 Top 3 리포트 받기 (에이전트 검색)",
+        type="primary",
+        on_click=request_search,
+        key="filter_search",
+    )
+    st.caption(
+        "이 조건으로 Planner → 병렬 조사 → Scorer → Critic → Synthesizer가 다시 계산해 Top 3와 트레이드오프 리포트를 씁니다. "
+        f"남은 곳이 {MIN_PASSED_ZONES}곳 미만이면 Critic이 Loop B로 완화 트랙을 비교합니다."
+    )
+
+    place_kw = [c["keyword"] for c in conds if c["type"] == "place"]
+    excluded = {z: " · ".join(r["text"] for r in rs) for z, rs in out["reasons"].items()}
+    st.plotly_chart(
+        explore_map(metrics, school, ss.ex_dim, liked, place_kw or ss.ex_layers, False, None, excluded),
+        width="stretch",
+        config={"scrollZoom": True, "displayModeBar": False},
+        key="filter_map",
+    )
+    st.caption(
+        f"회색 ✗ = 조건으로 빠진 상권 · 색 원 = 남은 상권(진할수록 {DIM_LABEL[ss.ex_dim]} 좋음) · "
+        "보라 점 = 조건에 건 장소의 실제 위치(카카오 로컬)"
+    )
+
+    required = [c for c in conds if c["type"] == "place"]
+    card_kw = list(dict.fromkeys(place_kw + ex["keywords"]))[:4]
+    st.markdown(f"##### 남은 상권 {len(ranked)}곳 · 종합 점수 순" + (" (찜 기반 가중치)" if po else ""))
+    cols = st.columns(3)
+    for i, z in enumerate(ranked):
+        m = metrics[z]
+        with cols[i % 3]:
+            with st.container(border=True):
+                score = composite(m["scores"], weights)
+                st.markdown(
+                    f'<div class="sf-rank">{i + 1}위 · 종합 {score:.1f}점{" · ♥ 찜" if z in liked else ""}</div>'
+                    + browse_card(m, card_kw, required),
+                    unsafe_allow_html=True,
+                )
+    if out["reasons"]:
+        with st.expander(f"빠진 상권 {len(out['reasons'])}곳과 사유", expanded=not ranked):
+            gone = sorted(out["reasons"].items(), key=lambda kv: len(kv[1]))
+            rows = "".join(
+                f"<div class='sf-pc'><s>{html.escape(metrics[z]['name'])}</s>{' ♥' if z in liked else ''} — "
+                + html.escape(" · ".join(r["text"] for r in rs))
+                + "</div>"
+                for z, rs in gone
+            )
+            st.markdown(rows, unsafe_allow_html=True)
+
+    render_trace(filter_events(metrics, conds, out, sug, fetched), STAGES[SEARCH])
 
 
 with left:
@@ -721,8 +883,11 @@ with left:
             render_browse(ss.explore_result)
         elif not go_explore:
             st.markdown(BROWSE_INTRO)
-    else:
-        if ss.get("result"):
-            render_search(ss.result)
-        elif not go_search:
-            render_confirm()
+    elif ss.sr_view == "result" and ss.get("result"):
+        st.button("← ② 조건 다시 걸기", on_click=show_conditions)
+        render_search(ss.result)
+    elif ss.get("explore_result"):
+        if not go_search:
+            render_filter(ss.explore_result)
+    elif not go_explore:
+        st.warning("주변 상권 조사에 실패했어요. 학교 이름을 확인한 뒤 ①에서 다시 둘러보기를 눌러 주세요.", icon="⚠️")
