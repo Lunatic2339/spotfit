@@ -24,9 +24,9 @@ import pandas as pd
 import streamlit as st
 
 from spotfit import filters, trace, zones
-from spotfit.config import MIN_PASSED_ZONES, RADIUS_M, REQUIRED_PLACE_M, WALK_M_PER_MIN, settings
+from spotfit.config import MIN_PASSED_ZONES, MIN_RELIABLE_SAMPLES, RADIUS_M, REQUIRED_PLACE_M, WALK_M_PER_MIN, settings
 from spotfit.explore import BASE_WEIGHTS, DIM_LABEL, DIMS, dim_scores, infer_preferences
-from spotfit.runner import DEMO_REQUEST, run, run_explore
+from spotfit.runner import PRESENTATION_REQUEST, run, run_explore
 from spotfit.scoring import AXIS_LABEL, composite, fmt_man, place_status
 from spotfit.ui_charts import RANK_COLOR, cost_bars, emoji, explore_map, radar, zone_map
 
@@ -99,18 +99,17 @@ DATA_MODES = ["auto", "offline", "refresh", "mock"]
 STAGES = {BROWSE: ["Planner", "Workers", "Profiler"], SEARCH: ["Planner", "Workers", "Scorer", "Critic", "Synthesizer"]}
 WORKER_AGENTS = {"Market", "Commute", "Commercial"}
 SOURCE_LABEL = {"live": "실시간 API", "cache": "API 캐시", "synthetic": "SYNTHETIC", "computed": "계산"}
-# Presentation scenarios (실행 설정). "불가능" = DEMO_REQUEST's conditions: nothing passes -> Loop B
+# Presentation scenarios (실행 설정), 중앙대 다빈치캠퍼스.
+# "불가능" = PRESENTATION_REQUEST: no zone passes -> critic relaxation (Loop B)
 DEMO_CONDITIONS = {
     "불가능": [
-        {"type": "budget", "value": DEMO_REQUEST["max_budget_krw"]},
-        {"type": "commute", "value": DEMO_REQUEST["max_commute_min"]},
-        {"type": "quiet", "value": filters.QUIET_DEFAULT},
+        {"type": "budget", "value": PRESENTATION_REQUEST["max_budget_krw"]},
+        {"type": "commute", "value": PRESENTATION_REQUEST["max_commute_min"]},
         {"type": "place", "keyword": "헬스장", "max_m": REQUIRED_PLACE_M},
     ],
     "여유": [
-        {"type": "budget", "value": 600_000},
+        {"type": "budget", "value": 500_000},
         {"type": "commute", "value": 25},
-        {"type": "place", "keyword": "코인빨래방", "max_m": REQUIRED_PLACE_M},
     ],
 }
 CONDITION_ICON = {"budget": "💰", "commute": "🚌", "quiet": "🌙"}
@@ -123,8 +122,8 @@ ss = st.session_state
 # ---------------------------------------------------------------------------
 DEFAULTS = {
     "ui_mode": BROWSE,
-    "in_school": DEMO_REQUEST["school_name"],
-    "in_days": DEMO_REQUEST["commute_days_per_week"],
+    "in_school": PRESENTATION_REQUEST["school_name"],
+    "in_days": PRESENTATION_REQUEST["commute_days_per_week"],
     "ex_text": "",
     "ex_dim": "cost",
     "ex_layers": [],
@@ -160,8 +159,8 @@ def start_conditions(conds: list[dict], preference: dict | None = None) -> None:
 
 def load_scenario(name: str) -> None:
     """Presentation scenarios (실행 설정): step ② with the scenario's conditions."""
-    ss.in_school = DEMO_REQUEST["school_name"]
-    ss.in_days = DEMO_REQUEST["commute_days_per_week"]
+    ss.in_school = PRESENTATION_REQUEST["school_name"]
+    ss.in_days = PRESENTATION_REQUEST["commute_days_per_week"]
     start_conditions([{**c, "source": "데모"} for c in DEMO_CONDITIONS[name]])
 
 
@@ -451,10 +450,12 @@ def browse_card(m: dict, keywords: list[str], required: list[dict] | None = None
     a, rent, cc = m["archetype"], m["rent"], m["commute_cost"]
     mode_txt = "도보" if m["commute_mode"] == "walk" else f"대중교통 · 환승 {m['transfers']}"
     src = main_source(m["sources"]["market"])
-    if m["effective_cost"] is not None:
+    if m["effective_cost"] is not None and rent.get("n", 0) >= MIN_RELIABLE_SAMPLES:
         cost = _cell("실질 월 주거비", fmt_man(m["effective_cost"]), f"환산월세 {m['rent_median'] / 1e4:.1f} + 교통 {cc['cost_krw'] / 1e4:.1f}만")
+    elif m["effective_cost"] is not None:
+        cost = _cell("실질 월 주거비", f"{fmt_man(m['effective_cost'])}?", f"실거래 {rent['n']}건뿐 · 신뢰 낮음", bad=True)
     else:
-        cost = _cell("실질 월 주거비", "표본 없음")
+        cost = _cell("실질 월 주거비", "표본 없음", bad=True)
     cells = [
         cost,
         _cell("편도 통학", f"{m['commute_min']}분", mode_txt),

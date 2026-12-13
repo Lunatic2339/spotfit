@@ -1,0 +1,132 @@
+{
+ "namespace": "molit_rent",
+ "params": {
+  "kind": "officetel",
+  "LAWD_CD": "41550",
+  "DEAL_YMD": "202608"
+ },
+ "fetched_at": "2026-12-12T15:23:25",
+ "payload": [
+  {
+   "kind": "officetel",
+   "dong": "공도읍 만정리",
+   "deposit_krw": 5000000,
+   "monthly_krw": 900000,
+   "area_m2": 59.31,
+   "ym": "202608",
+   "day": 22,
+   "build_year": "",
+   "name": "엘리시아"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대천동",
+   "deposit_krw": 2000000,
+   "monthly_krw": 300000,
+   "area_m2": 59.99,
+   "ym": "202608",
+   "day": 26,
+   "build_year": "2019",
+   "name": "명가"
+  },
+  {
+   "kind": "officetel",
+   "dong": "금산동",
+   "deposit_krw": 2000000,
+   "monthly_krw": 220000,
+   "area_m2": 46.82,
+   "ym": "202608",
+   "day": 26,
+   "build_year": "2019",
+   "name": "1동"
+  },
+  {
+   "kind": "officetel",
+   "dong": "공도읍 마정리",
+   "deposit_krw": 15500000,
+   "monthly_krw": 50000,
+   "area_m2": 25.92,
+   "ym": "202608",
+   "day": 23,
+   "build_year": "2000",
+   "name": "(100-31)"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대덕면 내리",
+   "deposit_krw": 1000000,
+   "monthly_krw": 350000,
+   "area_m2": 27.3,
+   "ym": "202608",
+   "day": 13,
+   "build_year": "2005",
+   "name": "에벤에셀오피스텔"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대덕면 내리",
+   "deposit_krw": 1000000,
+   "monthly_krw": 350000,
+   "area_m2": 27.3,
+   "ym": "202608",
+   "day": 21,
+   "build_year": "2005",
+   "name": "에벤에셀오피스텔"
+  },
+  {
+   "kind": "officetel",
+   "dong": "신소현동",
+   "deposit_krw": 10000000,
+   "monthly_krw": 600000,
+   "area_m2": 18.66,
+   "ym": "202608",
+   "day": 20,
+   "build_year": "2023",
+   "name": "골든스테이"
+  },
+  {
+   "kind": "officetel",
+   "dong": "공도읍 용두리",
+   "deposit_krw": 10000000,
+   "monthly_krw": 600000,
+   "area_m2": 27.58,
+   "ym": "202608",
+   "day": 8,
+   "build_year": "2018",
+   "name": "THE SPACE 공도2"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대덕면 내리",
+   "deposit_krw": 1000000,
+   "monthly_krw": 430000,
+   "area_m2": 27.3,
+   "ym": "202608",
+   "day": 10,
+   "build_year": "2005",
+   "name": "에벤에셀오피스텔"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대덕면 내리",
+   "deposit_krw": 1000000,
+   "monthly_krw": 350000,
+   "area_m2": 27.3,
+   "ym": "202608",
+   "day": 3,
+   "build_year": "2005",
+   "name": "에벤에셀오피스텔"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대덕면 내리",
+   "deposit_krw": 30000000,
+   "monthly_krw": 0,
+   "area_m2": 27.3,
+   "ym": "202608",
+   "day": 13,
+   "build_year": "2005",
+   "name": "에벤에셀오피스텔"
+  }
+ ]
+}

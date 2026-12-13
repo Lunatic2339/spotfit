@@ -16,10 +16,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 from spotfit import zones
 from spotfit.config import DYNAMIC_FETCH_M, settings
-from spotfit.runner import DEMO_REQUEST, EXPLORE_REQUEST, run, run_explore
+from spotfit.runner import DEMO_REQUEST, EXPLORE_REQUEST, PRESENTATION_EXPLORE, PRESENTATION_REQUEST, run, run_explore
 from spotfit.tools import cache, kakao, molit, odsay
 
 SCENARIOS = [
+    # presentation: 중앙대 다빈치캠퍼스 (the UI's 실행 설정 scenarios)
+    PRESENTATION_REQUEST,
+    {**PRESENTATION_REQUEST, "max_budget_krw": 500_000, "max_commute_min": 25, "lifestyle_text": ""},
+    # 서울캠퍼스 (tests, eval tables)
     DEMO_REQUEST,
     {**DEMO_REQUEST, "max_budget_krw": 600_000, "max_commute_min": 25, "lifestyle_text": "공원 산책 좋아하고 코인빨래방 가까우면 좋겠어요. 술집 많은 번화가는 별로."},
     {**DEMO_REQUEST, "commute_days_per_week": 5, "max_budget_krw": 550_000, "max_commute_min": 20, "lifestyle_text": "돈 아끼는 게 제일 중요하고 도서관에서 공부해요."},
@@ -75,8 +79,9 @@ def main() -> None:
     settings.data_mode = "refresh" if args.refresh else "auto"
     llm_modes = ["off"] + (["auto"] if settings.openai_key else [])
     settings.use_llm = "off"
-    final = run_explore(EXPLORE_REQUEST, save=False)
-    print(f"\nBrowse mode: {final['run_meta']['elapsed_sec']}s, sources {final['run_meta']['api_sources']}")
+    for req in (PRESENTATION_EXPLORE, EXPLORE_REQUEST):
+        final = run_explore(req, save=False)
+        print(f"\nBrowse {final['school']['name']}: {final['run_meta']['elapsed_sec']}s, sources {final['run_meta']['api_sources']}")
     for i, req in enumerate(SCENARIOS, 1):
         for llm in llm_modes:
             settings.use_llm = llm

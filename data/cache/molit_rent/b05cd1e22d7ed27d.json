@@ -1,0 +1,66 @@
+{
+ "namespace": "molit_rent",
+ "params": {
+  "kind": "officetel",
+  "LAWD_CD": "41550",
+  "DEAL_YMD": "202610"
+ },
+ "fetched_at": "2026-12-12T15:23:24",
+ "payload": [
+  {
+   "kind": "officetel",
+   "dong": "영동",
+   "deposit_krw": 10000000,
+   "monthly_krw": 800000,
+   "area_m2": 83.84,
+   "ym": "202610",
+   "day": 18,
+   "build_year": "2017",
+   "name": "갤러리하우스"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대덕면 내리",
+   "deposit_krw": 29000000,
+   "monthly_krw": 0,
+   "area_m2": 24.44,
+   "ym": "202610",
+   "day": 26,
+   "build_year": "2002",
+   "name": "청룡오피스텔"
+  },
+  {
+   "kind": "officetel",
+   "dong": "영동",
+   "deposit_krw": 25000000,
+   "monthly_krw": 650000,
+   "area_m2": 83.84,
+   "ym": "202610",
+   "day": 6,
+   "build_year": "2017",
+   "name": "갤러리하우스"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대덕면 내리",
+   "deposit_krw": 29000000,
+   "monthly_krw": 0,
+   "area_m2": 24.44,
+   "ym": "202610",
+   "day": 23,
+   "build_year": "2002",
+   "name": "청룡오피스텔"
+  },
+  {
+   "kind": "officetel",
+   "dong": "공도읍 용두리",
+   "deposit_krw": 10000000,
+   "monthly_krw": 600000,
+   "area_m2": 27.58,
+   "ym": "202610",
+   "day": 15,
+   "build_year": "2018",
+   "name": "THE SPACE 공도2"
+  }
+ ]
+}

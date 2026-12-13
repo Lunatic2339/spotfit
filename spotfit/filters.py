@@ -27,6 +27,7 @@ from .config import (
     COMMUTE_RELAX_MIN,
     DYNAMIC_FETCH_M,
     MIN_PASSED_ZONES,
+    MIN_RELIABLE_SAMPLES,
     PLACE_RELAX_M,
     QUIET_RELAX_PTS,
     RADIUS_M,
@@ -126,8 +127,9 @@ def merge(conditions: list[dict], new: list[dict]) -> tuple[list[dict], list[str
 def fails(m: dict, c: dict) -> dict | None:
     """The reason zone m breaks condition c (same shape as scoring.check_constraints), or None."""
     if c["type"] == "budget":
-        if not m["rent"].get("n") or m.get("rent_median") is None:
-            return {"type": "no_data", "gap": None, "text": "실거래 표본 없음"}
+        n = m["rent"].get("n", 0)
+        if n < MIN_RELIABLE_SAMPLES or m.get("rent_median") is None:  # same rule as scoring.check_constraints
+            return {"type": "no_data", "gap": None, "text": f"실거래 {n}건뿐 (시세 신뢰 불가)" if n else "실거래 표본 없음"}
         gap = m["rent_median"] - c["value"]
         return {"type": "budget", "gap": gap, "text": f"예산 {fmt_man(gap)} 초과"} if gap > 0 else None
     if c["type"] == "commute":

@@ -19,6 +19,19 @@ DEMO_REQUEST = {
 }
 EXPLORE_REQUEST = {"school_name": "중앙대학교 서울캠퍼스", "commute_days_per_week": 4, "lifestyle_text": ""}
 
+# Presentation: 중앙대 다빈치캠퍼스 (안성), used by the UI, run_cli.py and warm_cache.py.
+# DEMO_REQUEST above stays on the Seoul pool the tests and eval tables are tuned to.
+# 38만 is below every 안성 zone with reliable rent (원룸촌 40.6만, 2026-09~11 실거래), so nothing
+# passes and the critic relaxes; budget +7만 brings back the two 원룸촌 behind the 후문.
+PRESENTATION_REQUEST = {
+    "school_name": "중앙대학교 다빈치캠퍼스",
+    "commute_days_per_week": 4,
+    "max_budget_krw": 380_000,
+    "max_commute_min": 15,
+    "lifestyle_text": "헬스장은 주 5회 가서 필수예요.",
+}
+PRESENTATION_EXPLORE = {"school_name": PRESENTATION_REQUEST["school_name"], "commute_days_per_week": 4, "lifestyle_text": ""}
+
 _graphs: dict[str, object] = {}
 
 
