@@ -2,11 +2,14 @@
 
     uv run streamlit run app.py
 
-Two entry points:
-    🗺️ 둘러보기       no conditions: every zone around the school, archetypes, places on the
-                      map; like a few zones -> inferred preferences -> one-click agent search
-    🔎 조건으로 찾기   conditions first: Planner -> workers -> Scorer -> Critic (Loop B) -> Top 3
-Right column: live agent trace for the current mode.
+One flow in two steps:
+    ① 둘러보기        no conditions: every zone around the school, archetypes, places on the
+                      map; like a few zones -> inferred preferences
+    ② 조건 확인·검색  the inferred conditions, prefilled and editable -> Planner -> workers ->
+                      Scorer -> Critic (Loop B) -> Top 3
+A student who already knows their conditions can skip straight to step ②, and the demo
+scenarios (Loop B) are loaded from 실행 설정.
+Right column: live agent trace for the current step.
 """
 
 from __future__ import annotations
@@ -79,11 +82,15 @@ CSS = """
 .sf-cell .v {font-size:0.92rem; font-weight:600; line-height:1.25;}
 .sf-cell .s {font-size:0.66rem; color:#888; line-height:1.25;}
 .sf-cell .v.bad {color:#9d1c3b;}
+.sf-steps {display:flex; align-items:center; gap:6px; margin:0 0 6px 0; font-size:0.84rem;}
+.sf-step {padding:3px 10px; border-radius:999px; background:#f1f3f5; color:#888;}
+.sf-step.on {background:#257de0; color:#fff; font-weight:600;}
+.sf-steps .arrow {color:#bbb;}
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
 
-BROWSE, SEARCH = "🗺️ 둘러보기", "🔎 조건으로 찾기"
+BROWSE, SEARCH = "① 둘러보기", "② 조건 확인·검색"
 DATA_MODES = ["auto", "offline", "refresh", "mock"]
 STAGES = {BROWSE: ["Planner", "Workers", "Profiler"], SEARCH: ["Planner", "Workers", "Scorer", "Critic", "Synthesizer"]}
 WORKER_AGENTS = {"Market", "Commute", "Commercial"}
@@ -126,7 +133,13 @@ for key in list(ss.keys()):
         ss[key] = ss[key]
 
 
-def set_search_inputs(req: dict) -> None:
+def go_to(step: str) -> None:
+    ss.ui_mode = step
+    ss.scroll_top = True
+
+
+def load_scenario(req: dict) -> None:
+    """Presentation scenarios (실행 설정): fill step ② and wait for the search click."""
     ss.update(
         in_school=req["school_name"],
         in_days=req["commute_days_per_week"],
@@ -134,29 +147,38 @@ def set_search_inputs(req: dict) -> None:
         in_commute=req["max_commute_min"],
         in_text=req["lifestyle_text"],
         pref_override=None,
+        result=None,
     )
+    go_to(SEARCH)
 
 
-def apply_preferences(pref: dict) -> None:
-    """Like basket -> search conditions, then run the agent search right away."""
+def apply_preferences(pref: dict, keywords: list[str]) -> None:
+    """Like basket -> step ② with the inferred conditions filled in, for the student to check."""
     ss.in_budget = int(min(200, max(20, pref["max_budget_krw"] // 10_000)))
     ss.in_commute = int(min(60, max(5, pref["max_commute_min"])))
     ss.in_days = pref["commute_days_per_week"]
     ss.in_text = ss.ex_text
     ss.pref_override = {
         "weights": pref["weights"],
+        "weights_text": pref["weights_text"],
         "min_quietness": pref["min_quietness"],
         "seed_zone_ids": pref["liked"],
         "note": pref["summary"],
         "names": pref["liked_names"],
+        "keywords": list(keywords),
+        "budget": ss.in_budget,
+        "commute": ss.in_commute,
     }
-    ss.ui_mode = SEARCH
-    ss.autorun = True
     ss.result = None
+    go_to(SEARCH)
 
 
 def clear_preferences() -> None:
     ss.pref_override = None
+
+
+def request_search() -> None:
+    ss.autorun = True
 
 
 def chip(text: str, kind: str = "") -> str:
@@ -166,9 +188,14 @@ def chip(text: str, kind: str = "") -> str:
 # ---------------------------------------------------------------------------
 # Sidebar
 # ---------------------------------------------------------------------------
+def step_nav(current: str) -> str:
+    pills = [f'<span class="sf-step{" on" if s == current else ""}">{html.escape(s)}</span>' for s in (BROWSE, SEARCH)]
+    return f'<div class="sf-steps">{pills[0]}<span class="arrow">→</span>{pills[1]}</div>'
+
+
 with st.sidebar:
-    st.radio("모드", [BROWSE, SEARCH], key="ui_mode", horizontal=True, label_visibility="collapsed")
     mode = ss.ui_mode
+    st.markdown(step_nav(mode), unsafe_allow_html=True)
     go_explore = go_search = False
     pool_help = f"zone pool: {', '.join(zones.school_names())} (다른 학교는 카카오 키로 자동 탐색)"
     if mode == BROWSE:
@@ -183,23 +210,30 @@ with st.sidebar:
             help="비워 두면 헬스장·스터디카페·코인빨래방·공원을 함께 보여줍니다",
         )
         go_explore = st.button("🗺️ 주변 생활권 둘러보기", type="primary", width="stretch")
+        st.divider()
+        if ss.get("pref_override") or ss.get("result"):
+            st.button("② 조건 확인으로 →", on_click=go_to, args=(SEARCH,), width="stretch")
+        else:
+            st.caption("예산·통학 조건을 이미 알고 있다면 둘러보기 없이 바로 검색할 수 있어요.")
+            st.button("조건 바로 입력 →", on_click=go_to, args=(SEARCH,), width="stretch")
     else:
-        st.subheader("조건으로 찾기")
+        st.button("← ① 둘러보기로", on_click=go_to, args=(BROWSE,), width="stretch")
+        st.subheader("검색 조건")
+        po = ss.get("pref_override")
+        st.caption("찜에서 추론한 값이 채워져 있어요. 확인하고 고친 뒤 검색하세요." if po else "예산·통학·생활 성향을 입력하고 검색하세요.")
         st.text_input("학교", key="in_school", help=pool_help)
         st.slider("주당 등교 횟수", 1, 6, key="in_days")
         st.number_input("예산: 환산월세 상한 (만 원)", 20, 200, step=1, key="in_budget", help="환산월세 = 월세 + 보증금 × 4.5% ÷ 12")
         st.slider("최대 편도 통학 (분)", 5, 60, key="in_commute")
         st.text_area("생활 성향 (자유 입력)", key="in_text", height=110, help="'헬스장 필수', '도보 5분 안에 코인빨래방'처럼 쓰면 필수 장소 조건이 됩니다")
-        if ss.get("pref_override"):
-            po = ss.pref_override
+        if po:
             st.info(f"♥ 찜 기반 선호 적용 중: {', '.join(po['names'])}", icon="🗺️")
             st.button("찜 기반 선호 해제", on_click=clear_preferences, width="stretch")
-        c1, c2 = st.columns(2)
-        c1.button("데모: 불가능 조건", on_click=set_search_inputs, args=(DEMO_REQUEST,), width="stretch")
-        c2.button("예시: 여유 조건", on_click=set_search_inputs, args=(RELAXED_DEMO,), width="stretch")
-        go_search = st.button("🔎 최적 생활권 찾기", type="primary", width="stretch")
+        go_search = st.button("🔎 이 조건으로 에이전트 검색", type="primary", width="stretch")
         if ss.pop("autorun", False):
             go_search = True
+    if go_explore or go_search:
+        ss.scroll_top = True
 
     with st.expander("실행 설정", expanded=False):
         st.radio(
@@ -208,6 +242,10 @@ with st.sidebar:
         )
         st.toggle("LLM 사용 (Planner·Synthesizer)", key="set_llm", disabled=not settings.openai_key)
         st.slider("Fake-Live 속도 (이벤트당 초)", 0.0, 0.8, step=0.05, key="set_delay")
+        st.caption("발표용 시나리오 (② 조건 확인에 채움)")
+        c1, c2 = st.columns(2)
+        c1.button("데모: 불가능 조건", on_click=load_scenario, args=(DEMO_REQUEST,), width="stretch", help="원래 조건 0곳 → Loop B 완화 시연")
+        c2.button("예시: 여유 조건", on_click=load_scenario, args=(RELAXED_DEMO,), width="stretch")
 
 
 # ---------------------------------------------------------------------------
@@ -230,6 +268,15 @@ st.markdown(
 )
 
 left, right = st.columns([3, 2], gap="large")
+if ss.pop("scroll_top", False):
+    # Streamlit keeps the scroll offset across reruns: a new step or a new run starts at the top
+    ss.scroll_nonce = ss.get("scroll_nonce", 0) + 1
+    with left:
+        st.html(
+            f"<script>/* {ss.scroll_nonce} */"
+            "(document.querySelector('[data-testid=\"stMain\"]') || document.scrollingElement).scrollTo(0, 0);</script>",
+            unsafe_allow_javascript=True,
+        )
 with right:
     st.markdown("##### Agent Trace · 실시간 협업 로그")
     stage_ph = st.empty()
@@ -309,6 +356,7 @@ elif go_search:
             min_quietness_override=po["min_quietness"],
             seed_zone_ids=po["seed_zone_ids"],
             preference_note=po["note"],
+            default_keywords=po.get("keywords") or [],
         )
     res = execute("search", run, request)
     ss.result = res
@@ -444,7 +492,7 @@ def render_browse(res: dict) -> None:
                 + chip("가중치: " + pref["weights_text"]),
                 unsafe_allow_html=True,
             )
-            st.button("이 선호로 에이전트 검색 →", type="primary", on_click=apply_preferences, args=(pref,))
+            st.button("이 선호로 ② 조건 확인 →", type="primary", on_click=apply_preferences, args=(pref, keywords))
 
     order = sorted(metrics.values(), key=lambda m: -dim_scores(m)[ss.ex_dim])
     st.markdown(f"##### 생활권 카드 · {DIM_LABEL[ss.ex_dim]} 좋은 순")
@@ -615,18 +663,57 @@ BROWSE_INTRO = """
 
 - 동네마다 **실거래 기반 실질 월 주거비 · 통학 시간 · 소음 · 상권**을 보여주고 💰가성비형 · 🚶통학 최강형 · 🌙조용한 주거형 · 🍜상권 풍부형으로 분류합니다
 - '헬스장 도보 5분 이내 필수'처럼 적으면 그 장소들의 **실제 위치를 지도에** 띄우고 동네별 충족 여부를 표시합니다
-- 마음에 드는 동네를 **♥ 찜**하면 공통점을 분석해 선호를 추론하고, 버튼 하나로 **조건 기반 에이전트 검색**으로 이어집니다
-"""
-SEARCH_INTRO = """
-#### 내 예산·등교·성향으로 어느 동네에 살아야 할까?
-왼쪽에 조건을 입력하고 **최적 생활권 찾기**를 누르세요.
+- 마음에 드는 동네를 **♥ 찜**하면 공통점을 분석해 선호를 추론하고, **② 조건 확인**에서 추론값을 고친 뒤 에이전트 검색으로 이어집니다
 
+예산·통학 조건을 이미 알고 있다면 왼쪽 아래 버튼으로 **②** 단계로 바로 건너뛸 수 있어요.
+"""
+PIPELINE = """
+###### 검색하면 이렇게 진행돼요
 1. **Planner** 자연어 성향 → 가중치 · 동적 상권 키워드 · 필수 장소 · 1차 후보 생활권
 2. **Market · Commute · Commercial** 국토부 실거래가 · ODsay · 카카오 로컬을 구역별 병렬 호출 (Loop A: 표본 부족 시 기간 확장)
 3. **Scorer** 환산월세 · 실질 월 주거비 · 6축 점수 · 하드 조건을 Python으로 계산
 4. **Critic** 조건 충족 구역이 부족하면 탈락 원인을 진단하고 완화 트랙을 재탐색 (Loop B)
 5. **Synthesizer** Top 3 · 트레이드오프 · 실제 매물 링크
 """
+
+
+def render_confirm() -> None:
+    """Step ② before a search: what will be searched, and where it came from."""
+    po = ss.get("pref_override")
+    st.markdown("#### 검색 조건 확인")
+    with st.container(border=True):
+        if po:
+            st.markdown(
+                f'<div class="sf-pref"><b>♥ 찜 {len(po["names"])}곳</b>: {html.escape(", ".join(po["names"]))}<br>'
+                f"{html.escape(po['note'])}</div>",
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown("왼쪽에 예산·통학·생활 성향을 입력하세요. 둘러보기에서 동네를 찜하면 이 값들이 자동으로 채워집니다.")
+
+        def inferred(current: int, key: str, unit: str) -> str:
+            return f" (찜 추론 {po[key]}{unit}에서 수정)" if po and po.get(key) not in (None, current) else ""
+
+        chips = [
+            chip(f"{ss.in_school} · 주 {ss.in_days}회 등교"),
+            chip(f"예산(환산월세) ≤ {ss.in_budget}만 원{inferred(ss.in_budget, 'budget', '만')}", "like" if po else "on"),
+            chip(f"편도 통학 ≤ {ss.in_commute}분{inferred(ss.in_commute, 'commute', '분')}", "like" if po else "on"),
+        ]
+        if po:
+            chips.append(chip(f"정숙성 ≥ {po['min_quietness']}" if po["min_quietness"] else "소음 조건 없음", "like"))
+            if po.get("weights_text"):
+                chips.append(chip("가중치: " + po["weights_text"]))
+        st.markdown("".join(chips), unsafe_allow_html=True)
+        text = ss.in_text.strip()
+        if text:
+            st.markdown(f'<div class="sf-pref">생활 성향: “{html.escape(text)}”</div>', unsafe_allow_html=True)
+        if po and po.get("keywords"):
+            places = " · ".join(f"{emoji(k)} {k}" for k in po["keywords"])
+            st.caption(f"성향 칸에 장소를 적지 않으면 둘러보기에서 본 장소({places})를 그대로 비교합니다.")
+        st.button("🔎 이 조건으로 에이전트 검색", type="primary", on_click=request_search, key="confirm_search")
+        st.caption("조건은 왼쪽에서 고칠 수 있어요.")
+    st.markdown(PIPELINE)
+
 
 with left:
     if mode == BROWSE:
@@ -638,4 +725,4 @@ with left:
         if ss.get("result"):
             render_search(ss.result)
         elif not go_search:
-            st.markdown(SEARCH_INTRO)
+            render_confirm()

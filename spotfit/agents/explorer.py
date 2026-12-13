@@ -106,7 +106,7 @@ def profiler_node(state: SpotFitState) -> dict:
     for r in required:
         ok = sum(1 for m in metrics.values() for s in m["required_status"] if s["keyword"] == r["keyword"] and s["ok"])
         t(f"{r['keyword']} {r['max_m']}m 이내 충족: {ok}/{len(metrics)}곳", "result")
-    t("마음에 드는 동네를 찜하면 선호를 추론해 '조건으로 찾기'에 채워 드립니다", "decision")
+    t("마음에 드는 동네를 찜하면 선호를 추론해 '② 조건 확인'에 채워 드립니다", "decision")
     return {
         "user_profile": profile,
         "zone_evaluations": metrics,

@@ -234,6 +234,10 @@ def planner_node(state: SpotFitState) -> dict:
     )
     if parsed["required_places"]:
         t(f"필수 장소 조건(하드): {required_text(parsed['required_places'])} → 카카오 반경 검색으로 검증", "decision")
+    if not kw and req.get("default_keywords"):
+        # browse handoff: the text names no place, so keep comparing the places the student saw while liking zones
+        kw = parsed["dynamic_keywords"] = list(req["default_keywords"])
+        t(f"성향 입력에 장소가 없어 둘러보기에서 본 장소를 그대로 비교: {kw}", "info")
 
     # Browse-mode overrides: what the student liked beats what the text implied
     if req.get("weights_override"):
