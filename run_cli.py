@@ -38,7 +38,6 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--school", default=PRESENTATION_EXPLORE["school_name"])
     p.add_argument("--days", type=int, default=PRESENTATION_EXPLORE["commute_days_per_week"])
-    p.add_argument("--text", default="", help="① '같이 볼 장소·조건'")
     p.add_argument("--cond", action="append", help="② 조건, 여러 번 (기본: 시연 조건 3개)")
     p.add_argument("--mode", choices=["auto", "offline", "refresh", "mock"], default=None)
     p.add_argument("--no-llm", action="store_true")
@@ -53,7 +52,7 @@ def main() -> None:
 
     print(f"mode={settings.data_mode} keys={settings.key_status()} llm={settings.llm_enabled()}\n")
     print("=== ① 둘러보기 ===")
-    request = {"school_name": args.school, "commute_days_per_week": args.days, "lifestyle_text": args.text}
+    request = {"school_name": args.school, "commute_days_per_week": args.days, "lifestyle_text": ""}
     res = run_explore(request, on_event=show)
     metrics, keywords = res["zone_evaluations"], res["explore"]["keywords"]
 
