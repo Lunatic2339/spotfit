@@ -87,4 +87,13 @@ PLACE_MAX_M = 2000  # longest place condition a student can state ("대형마트
 REQUIRED_PLACE_M = 500  # "헬스장 필수" without a distance = within 500 m (~7 min walk)
 PLACE_RELAX_M = 300  # Loop B: widen a required-place radius by this much
 WALK_M_PER_MIN = 75  # "도보 5분" -> 375 m
+# Places a student may name in step ② ("대형마트 도보 20분", "다이소"): warm_cache.py caches
+# each at PLACE_MAX_M, and a bare name from this list (or with a place-like ending) is a condition.
+PLACE_KEYWORDS = [
+    "대형마트", "마트", "다이소", "헬스장", "편의점", "카페", "스타벅스", "스터디카페", "독서실",
+    "코인빨래방", "빨래방", "세탁소", "공원", "도서관", "병원", "약국", "은행", "올리브영",
+    "맥도날드", "버스정류장", "지하철역", "기차역", "PC방", "필라테스", "수영장", "미용실",
+    "우체국", "이마트", "홈플러스", "하나로마트", "피트니스", "요가", "체육관", "정육점", "반찬가게",
+]
+PLACE_SUFFIXES = ("마트", "장", "점", "관", "원", "소", "역", "카페", "방", "실", "국", "센터", "시장", "가게")
 WALK_ONLY_M = 700  # ODsay는 700m 이내 경로를 주지 않음 -> 도보로 계산

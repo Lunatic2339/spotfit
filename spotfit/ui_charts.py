@@ -318,6 +318,42 @@ def cost_bars(evals: dict, recs: list[dict], budget_krw: int, relaxed_budget_krw
     return _layout(fig, max(300, 46 * len(rows) + 70), barmode="stack", bargap=0.35, showlegend=False)
 
 
+def living_cost_bars(evals: dict, min_samples: int) -> go.Figure:
+    """Step ①: 환산월세 중앙값 + 월 통학 교통비 per zone, cheapest at the top. One hue for
+    rent and its tint for the commute fare (the same two segments in every row, so a
+    legend reads them); a zone with too few deals is labelled, not hidden."""
+    rows = [m for m in evals.values() if m.get("effective_cost") is not None]
+    rows.sort(key=lambda m: m["effective_cost"], reverse=True)
+    weak = [m["rent"].get("n", 0) < min_samples for m in rows]
+    names = [m["name"] + (" ⚠" if w else "") for m, w in zip(rows, weak)]
+    rent = [m["rent_median"] / 10_000 for m in rows]
+    commute = [m["commute_cost"]["cost_krw"] / 10_000 for m in rows]
+    total = [m["effective_cost"] / 10_000 for m in rows]
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            y=names, x=rent, orientation="h", name="환산월세 중앙값",
+            marker=dict(color=RANK_COLOR[1], line=dict(color=SURFACE, width=2)),
+            hovertemplate="%{y}<br>환산월세 중앙값 %{x:.1f}만 원<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            y=names, x=commute, orientation="h", name="월 통학 교통비",
+            marker=dict(color=RANK_TINT[1], line=dict(color=SURFACE, width=2)),
+            text=[f"{t:.1f}만" + ("?" if w else "") for t, w in zip(total, weak)],
+            textposition="outside", textfont=dict(color=INK, size=12), cliponaxis=False,
+            hovertemplate="%{y}<br>월 교통비 %{x:.1f}만 원<extra></extra>",
+        )
+    )
+    fig.update_xaxes(title="만 원 / 월", gridcolor=GRID, zeroline=False, linecolor=AXIS, range=[0, max(total, default=1) * 1.15])
+    fig.update_yaxes(linecolor=AXIS, ticks="")
+    return _layout(
+        fig, max(300, 40 * len(rows) + 90), barmode="stack", bargap=0.35, showlegend=True,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, traceorder="normal"),
+    )
+
+
 def radar(recs: list[dict]) -> go.Figure:
     axes = [a for a in AXES if all(r["scores"].get(a) is not None for r in recs)]
     labels = [AXIS_LABEL[a] for a in axes]

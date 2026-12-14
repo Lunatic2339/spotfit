@@ -15,7 +15,7 @@ import re
 from pydantic import BaseModel, Field
 
 from .. import zones
-from ..config import DYNAMIC_FETCH_M, PLACE_MAX_M, REQUIRED_PLACE_M, WALK_M_PER_MIN, settings
+from ..config import PLACE_MAX_M, REQUIRED_PLACE_M, WALK_M_PER_MIN, settings
 from ..explore import BASE_WEIGHTS
 from ..llm import chat
 from ..prompts import PROFILE_SYSTEM
