@@ -5,7 +5,7 @@
   "LAWD_CD": "41550",
   "DEAL_YMD": "202609"
  },
- "fetched_at": "2026-12-12T15:23:25",
+ "fetched_at": "2026-12-14T19:33:01",
  "payload": [
   {
    "kind": "rowhouse",
@@ -149,6 +149,17 @@
    "day": 19,
    "build_year": "2013",
    "name": "하모니3차A"
+  },
+  {
+   "kind": "rowhouse",
+   "dong": "봉남동",
+   "deposit_krw": 5000000,
+   "monthly_krw": 500000,
+   "area_m2": 58.14,
+   "ym": "202609",
+   "day": 30,
+   "build_year": "1983",
+   "name": "주택"
   },
   {
    "kind": "rowhouse",

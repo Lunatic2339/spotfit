@@ -5,7 +5,7 @@
   "LAWD_CD": "41550",
   "DEAL_YMD": "202602"
  },
- "fetched_at": "2026-12-12T15:23:25",
+ "fetched_at": "2026-12-14T19:33:02",
  "payload": [
   {
    "kind": "detached",
@@ -3573,6 +3573,17 @@
   },
   {
    "kind": "detached",
+   "dong": "삼죽면 진촌리",
+   "deposit_krw": 300000,
+   "monthly_krw": 370000,
+   "area_m2": 21.45,
+   "ym": "202602",
+   "day": 5,
+   "build_year": "2019",
+   "name": ""
+  },
+  {
+   "kind": "detached",
    "dong": "영동",
    "deposit_krw": 5000000,
    "monthly_krw": 480000,
@@ -3617,6 +3628,17 @@
   },
   {
    "kind": "detached",
+   "dong": "삼죽면 진촌리",
+   "deposit_krw": 300000,
+   "monthly_krw": 370000,
+   "area_m2": 21.45,
+   "ym": "202602",
+   "day": 3,
+   "build_year": "2019",
+   "name": ""
+  },
+  {
+   "kind": "detached",
    "dong": "대덕면 내리",
    "deposit_krw": 1000000,
    "monthly_krw": 300000,
@@ -3646,6 +3668,17 @@
    "ym": "202602",
    "day": 2,
    "build_year": "2011",
+   "name": ""
+  },
+  {
+   "kind": "detached",
+   "dong": "삼죽면 진촌리",
+   "deposit_krw": 300000,
+   "monthly_krw": 330000,
+   "area_m2": 20.9,
+   "ym": "202602",
+   "day": 2,
+   "build_year": "2017",
    "name": ""
   },
   {
