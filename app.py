@@ -101,11 +101,14 @@ WORKER_AGENTS = {"Market", "Commute", "Commercial"}
 SOURCE_LABEL = {"live": "실시간 API", "cache": "API 캐시", "synthetic": "SYNTHETIC", "computed": "계산"}
 # Presentation scenarios (실행 설정), 중앙대 다빈치캠퍼스.
 # "불가능" = PRESENTATION_REQUEST: no zone passes -> critic relaxation (Loop B)
+# Order matters for the step ② funnel (real Kakao/MOLIT/ODsay data, 2026-12-14): 헬스장 8→7
+# (건지리: no gym within 800 m), 통학 15분 7→2 (bus zones), 예산 38만 2→0 (both 원룸촌 40.6만).
+# See docs/demo_scenario_anseong.md.
 DEMO_CONDITIONS = {
     "불가능": [
-        {"type": "budget", "value": PRESENTATION_REQUEST["max_budget_krw"]},
-        {"type": "commute", "value": PRESENTATION_REQUEST["max_commute_min"]},
-        {"type": "place", "keyword": "헬스장", "max_m": REQUIRED_PLACE_M},
+        {"type": "place", "keyword": "헬스장", "max_m": REQUIRED_PLACE_M, "text": "헬스장 필수"},
+        {"type": "commute", "value": PRESENTATION_REQUEST["max_commute_min"], "text": "통학 15분 이내"},
+        {"type": "budget", "value": PRESENTATION_REQUEST["max_budget_krw"], "text": "예산 38만"},
     ],
     "여유": [
         {"type": "budget", "value": 500_000},
