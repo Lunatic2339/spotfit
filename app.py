@@ -135,7 +135,6 @@ DEFAULTS = {
     "ui_mode": BROWSE,
     "in_school": PRESENTATION_REQUEST["school_name"],
     "in_days": PRESENTATION_REQUEST["commute_days_per_week"],
-    "ex_text": "",
     "ex_dim": "cost",
     "ex_layers": [],
     "ex_noise": False,
@@ -172,23 +171,7 @@ def note(kind: str, text: str) -> None:
     ss.cond_msg = (kind, text)
 
 
-def bring_browse_places(res: dict | None) -> None:
-    """① → ②: places the student stated in ①'s '같이 볼 장소·조건' (e.g. '헬스장 도보 10분 이내')
-    become step ② conditions, unless ② already has a condition for that place."""
-    if not res:
-        return
-    new = [
-        {"type": "place", "keyword": r["keyword"], "max_m": r["max_m"], "source": "둘러보기 입력"}
-        for r in res["explore"].get("required", [])
-    ]
-    new = [c for c in new if not any(filters.same_slot(c, old) for old in ss.conds)]
-    if new:
-        ss.conds = [*ss.conds, *new]
-        note("ok", "①에서 적은 조건을 가져왔어요: " + ", ".join(filters.label(c) for c in new))
-
-
 def enter_conditions() -> None:
-    bring_browse_places(ss.get("explore_result"))
     go_to(SEARCH)
 
 
@@ -251,15 +234,9 @@ with st.sidebar:
         st.caption("조건 없이 학교 주변 상권을 먼저 비교해 보세요. 월세와 통학 교통비를 합친 실제 한 달 비용까지 계산합니다.")
         st.text_input("학교", key="in_school", help=pool_help)
         st.slider("주당 등교 횟수", 1, 6, key="in_days", help="월 교통비 계산에 사용")
-        st.text_input(
-            "같이 볼 장소·조건 (선택)",
-            key="ex_text",
-            placeholder="예: 헬스장 도보 5분 이내 필수, 코인빨래방",
-            help="비워 두면 헬스장·스터디카페·코인빨래방·공원을 함께 보여줍니다",
-        )
         go_explore = st.button("🗺️ 주변 생활권 둘러보기", type="primary", width="stretch")
         st.divider()
-        if ss.get("explore_result"):
+        if ss.get("explore_result") or go_explore:  # the survey runs in this very run
             st.caption("둘러본 상권에 조건을 하나씩 걸어 보세요.")
             st.button("② 조건 걸기로 →", type="primary", on_click=enter_conditions, width="stretch")
         else:
@@ -381,13 +358,11 @@ def execute(kind: str, fn, request: dict, stages: list[str]) -> dict | None:
 
 if go_explore:
     ss.explore_key = (ss.in_school, ss.in_days)
-    request = {"school_name": ss.in_school, "commute_days_per_week": ss.in_days, "lifestyle_text": ss.ex_text}
+    request = {"school_name": ss.in_school, "commute_days_per_week": ss.in_days, "lifestyle_text": ""}
     res = execute("browse", run_explore, request, STAGES[BROWSE])
     ss.explore_result = res
     if res:
         ss.ex_layers = list(res["explore"]["keywords"][:2])
-        if mode == SEARCH:  # '조건 바로 걸기': the survey ran on entering ②, bring ①'s places along
-            bring_browse_places(res)
 elif mode == BROWSE:
     render_trace(ss.get("events_browse", []), STAGES[BROWSE])
 
