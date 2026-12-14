@@ -11,7 +11,7 @@ A condition:
     {"type": "commute", "value": 20}                       편도 통학 <= value 분
     {"type": "quiet",   "value": 55}                       정숙성 >= value
     {"type": "place",   "keyword": "헬스장", "max_m": 375}  가장 가까운 곳 <= max_m
-plus "source": where it came from (입력 / 찜 추론 / 데모 ...) and, when typed, "text".
+plus "source": where it came from (입력 / AI 해석 / 둘러보기 입력 / 데모 ...) and, when typed, "text".
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .agents.planner import RULES, _distance_m, generic_places
+from .agents.planner import NOT_PLACES, RULES, _distance_m, generic_places
 from .llm import chat, numbers_in
 from .config import (
     BUDGET_RELAX_KRW,
@@ -33,12 +33,15 @@ from .config import (
     DYNAMIC_FETCH_M,
     MIN_PASSED_ZONES,
     MIN_RELIABLE_SAMPLES,
+    PLACE_KEYWORDS,
     PLACE_MAX_M,
     PLACE_RELAX_M,
+    PLACE_SUFFIXES,
     REQUIRED_PLACE_M,
     WALK_M_PER_MIN,
     QUIET_RELAX_PTS,
     RADIUS_M,
+    settings,
 )
 from .scoring import fmt_man
 from .tools import kakao
@@ -76,6 +79,23 @@ def _places_in(segment: str, extra_keywords: list[str]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+def place_name(segment: str) -> str:
+    """A line that is only a place name ("다이소", "대형마트", "올리브영") asks for that place
+    nearby: the Kakao keyword, or "" when it is not one. Known names, or one word with a
+    place-like ending; anything else is left to the LLM fallback."""
+    if re.search(r"\d", segment):
+        return ""
+    word = re.sub(r"[^가-힣a-z0-9]", "", segment.lower())
+    if not 2 <= len(word) <= 12 or word in NOT_PLACES or any(w in word for w in QUIET_WORDS):
+        return ""
+    if any(k in word for k in LISTING_ONLY):
+        return ""
+    known = {k.lower(): k for k in PLACE_KEYWORDS}
+    if word in known:
+        return known[word]
+    return word if len(segment.split()) == 1 and word.endswith(PLACE_SUFFIXES) else ""
+
+
 def parse(text: str, extra_keywords: list[str] = ()) -> list[dict]:
     """One input line -> the conditions it states. Empty list = nothing understood.
 
@@ -102,6 +122,8 @@ def parse(text: str, extra_keywords: list[str] = ()) -> list[dict]:
             seg = seg if re.search(r"\d+\s*(분|m|km)", seg) else seg + " 10분"
         if not places:  # any other place: "대형마트 도보 20분", "다이소 걸어서 10분"
             places = generic_places(seg.replace(commute.group(0), " ") if commute else seg)
+        if not places and not commute and not budget and place_name(seg):  # just "다이소"
+            places = [place_name(seg)]
         if not commute and not places:
             commute = re.search(r"(\d+)\s*분", seg)
         if commute:
@@ -338,10 +360,16 @@ def fetch_radius(max_m: int) -> int:
     return int(min(PLACE_MAX_M, max(DYNAMIC_FETCH_M, max_m + PLACE_RELAX_M)))
 
 
-def ensure_places(metrics: dict[str, dict], conditions: list[dict]) -> list[str]:
+def ensure_places(metrics: dict[str, dict], conditions: list[dict]) -> dict[str, list[str]]:
     """Kakao keyword search for place conditions the browse run did not cover, or
     covered with too small a radius ("대형마트 도보 20분" needs 1,500 m, browsing fetched 800 m).
-    Updates metrics in place (same shape as the commercial worker's dynamic entry)."""
+    Always searched at PLACE_MAX_M, nearest first, so one cached search per zone and
+    keyword answers any distance the student types later.
+    Updates metrics in place (same shape as the commercial worker's dynamic entry).
+
+    Returns {"fetched": keywords searched, "missing": keywords with no real data (an
+    offline cache miss or a failed call)}. Missing keywords are not filled with synthetic
+    places: the caller drops those conditions and says why."""
     need: dict[str, int] = {}
     for c in conditions:
         if c["type"] == "place":
@@ -353,25 +381,29 @@ def ensure_places(metrics: dict[str, dict], conditions: list[dict]) -> list[str]
                for m in metrics.values())
     )
     if not todo:
-        return []
+        return {"fetched": [], "missing": []}
     jobs = [(zid, kw) for zid in metrics for kw in todo]
 
     def run(job):
         m = metrics[job[0]]
-        return kakao.search_keyword(job[1], m["lat"], m["lng"], need[job[1]])
+        return kakao.search_keyword(job[1], m["lat"], m["lng"], PLACE_MAX_M)
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(run, jobs))
+    fake_ok = settings.data_mode == "mock"
+    missing = sorted({kw for (_zid, kw), (_p, source, _e) in zip(jobs, results) if source == "synthetic" and not fake_ok})
     for (zid, kw), (payload, _source, _error) in zip(jobs, results):
+        if kw in missing:
+            continue
         places = [p for p in (payload or {}).get("places", []) if p.get("distance_m") is not None]
         metrics[zid].setdefault("places", {})[kw] = {
             "count": sum(p["distance_m"] <= RADIUS_M["dynamic"] for p in places),
             "count_wide": (payload or {}).get("total_count", 0),
             "nearest_m": min((p["distance_m"] for p in places), default=None),
-            "radius": need[kw],
+            "radius": PLACE_MAX_M,
             "places": [{k: p.get(k) for k in ("id", "name", "lat", "lng", "distance_m", "url")} for p in places],
         }
-    return todo
+    return {"fetched": [kw for kw in todo if kw not in missing], "missing": missing}
 
 
 # ---------------------------------------------------------------------------

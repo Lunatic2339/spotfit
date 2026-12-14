@@ -5,6 +5,8 @@ Docs: https://developers.kakao.com/docs/latest/ko/local/dev-guide
 
 from __future__ import annotations
 
+import re
+
 from ..config import settings
 from . import mock
 from .cache import SESSION, ApiError, fetch
@@ -36,6 +38,26 @@ def _place(doc: dict) -> dict:
         "url": doc.get("place_url", ""),
         "address": doc.get("road_address_name") or doc.get("address_name", ""),
     }
+
+
+def relevant(query: str, place: dict) -> bool:
+    """Kakao matches a keyword anywhere in a place name, so '공원' also finds
+    '세븐일레븐 안성낙원공원점' (a store branch named after a park) and '공원식당'.
+    Keep a place when Kakao's category holds the keyword, when the name does not hold it
+    (Kakao matched it another way: 'ATTO GYM' for 헬스장), or when a word of the name ends
+    with it ('청룡공원', '행복마트'). Drop it when the keyword only sits inside a longer word."""
+    q = re.sub(r"\s+", "", query or "").lower()
+    if not q or q in re.sub(r"\s+", "", place.get("category") or "").lower():
+        return True
+    words = [w for w in (place.get("name") or "").lower().split() if q in w]
+    return not words or any(w.endswith(q) for w in words)
+
+
+def _relevant_only(query: str, result: tuple) -> tuple:
+    payload, source, error = result
+    if payload and payload.get("places"):
+        payload = {**payload, "places": [p for p in payload["places"] if relevant(query, p)]}
+    return payload, source, error
 
 
 def _paged(path: str, params: dict, max_pages: int) -> dict:
@@ -90,13 +112,14 @@ def search_keyword(
         "all_pages": all_pages,
     }
     api_params = {k: v for k, v in params.items() if k != "all_pages"}
-    return fetch(
+    result = fetch(
         "kakao_keyword",
         params,
         lambda: _paged("/v2/local/search/keyword.json", api_params, max_pages=3 if all_pages else 1),
         lambda: mock.places(query, lat, lng, radius, hint),
         bool(settings.kakao_key),
     )
+    return _relevant_only(query, result)
 
 
 def geocode(query: str, near: tuple[float, float] | None = None, radius: int = 10_000):
