@@ -83,6 +83,7 @@ QUIET_RELAX_PTS = 15
 
 RADIUS_M = {"convenience": 400, "food_study": 400, "noise": 150, "dynamic": 500}
 DYNAMIC_FETCH_M = 800  # dynamic keywords are fetched wider so a required-place radius can be relaxed
+PLACE_MAX_M = 2000  # longest place condition a student can state ("대형마트 도보 20분" = 1,500 m)
 REQUIRED_PLACE_M = 500  # "헬스장 필수" without a distance = within 500 m (~7 min walk)
 PLACE_RELAX_M = 300  # Loop B: widen a required-place radius by this much
 WALK_M_PER_MIN = 75  # "도보 5분" -> 375 m

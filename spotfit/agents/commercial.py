@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 
-from ..config import DYNAMIC_FETCH_M, RADIUS_M
+from ..config import DYNAMIC_FETCH_M, PLACE_MAX_M, PLACE_RELAX_M, RADIUS_M
 from ..scoring import NOISE_KEYWORDS
 from ..state import WorkerTask
 from ..tools import kakao
@@ -41,8 +41,11 @@ def commercial_agent(task: WorkerTask) -> dict:
         jobs.append(("food_study", key, kind, RADIUS_M["food_study"], False))
     for key in NOISE_KEYWORDS:
         jobs.append(("noise", key, "kw", RADIUS_M["noise"], True))
+    # a required place is searched as far as its condition plus one Loop B step ("대형마트 도보 20분")
+    need = {r["keyword"]: r["max_m"] for r in profile.get("required_places", [])}
     for key in profile.get("dynamic_keywords", []):
-        jobs.append(("dynamic", key, "kw", DYNAMIC_FETCH_M, False))
+        radius = int(min(PLACE_MAX_M, max(DYNAMIC_FETCH_M, need.get(key, 0) + PLACE_RELAX_M)))
+        jobs.append(("dynamic", key, "kw", radius, False))
 
     def run(job):
         axis, key, kind, radius, all_pages = job
@@ -57,7 +60,7 @@ def commercial_agent(task: WorkerTask) -> dict:
     sources: dict[str, int] = {}
     errors = []
     seen_noise: set[str] = set()
-    for (axis, key, _kind, _r, _all), (payload, source, error) in zip(jobs, results):
+    for (axis, key, _kind, radius, _all), (payload, source, error) in zip(jobs, results):
         sources[source] = sources.get(source, 0) + 1
         if error:
             errors.append(f"{key}: {error}")
@@ -78,6 +81,7 @@ def commercial_agent(task: WorkerTask) -> dict:
                 "count": len(inside),
                 "count_wide": payload["total_count"],
                 "nearest_m": _nearest(places),
+                "radius": radius,
                 "places": [{k: p.get(k) for k in ("id", "name", "lat", "lng", "distance_m", "url")} for p in places],
             }
         else:
@@ -88,7 +92,7 @@ def commercial_agent(task: WorkerTask) -> dict:
     noise_total = sum(out["noise"].values())
     noise_detail = ", ".join(f"{k} {v}" for k, v in out["noise"].items() if v) or "없음"
     dyn = " · ".join(
-        f"{k} 최근접 {v['nearest_m']}m(500m 내 {v['count']}곳)" if v["nearest_m"] is not None else f"{k} {DYNAMIC_FETCH_M}m 내 없음"
+        f"{k} 최근접 {v['nearest_m']}m(500m 내 {v['count']}곳)" if v["nearest_m"] is not None else f"{k} {v['radius']}m 내 없음"
         for k, v in out["dynamic"].items()
     )
     conv = out["convenience"]

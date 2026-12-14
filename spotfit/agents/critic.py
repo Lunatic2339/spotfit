@@ -19,7 +19,7 @@ from .. import zones
 from ..config import (
     BUDGET_RELAX_KRW,
     COMMUTE_RELAX_MIN,
-    DYNAMIC_FETCH_M,
+    PLACE_MAX_M,
     MAX_RELAX_RETRY,
     MIN_PASSED_ZONES,
     PLACE_RELAX_M,
@@ -91,7 +91,7 @@ def _relaxed(base: dict, kinds: set[str]) -> tuple[dict, list[dict]]:
         relax.append({"type": "quiet", "delta": QUIET_RELAX_PTS, "text": f"정숙성 기준 -{QUIET_RELAX_PTS}점"})
     if "place" in kinds and base.get("required_places"):
         c["required_places"] = [
-            {**r, "max_m": min(DYNAMIC_FETCH_M, r["max_m"] + PLACE_RELAX_M)} for r in base["required_places"]
+            {**r, "max_m": min(PLACE_MAX_M, r["max_m"] + PLACE_RELAX_M)} for r in base["required_places"]
         ]
         names = "·".join(r["keyword"] for r in base["required_places"])
         relax.append({"type": "place", "delta": PLACE_RELAX_M, "text": f"{names} 반경 +{PLACE_RELAX_M}m"})

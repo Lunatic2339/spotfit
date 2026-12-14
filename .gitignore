@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 runs/
 eval/
+~$*
 
 # Third-party API responses are not redistributed in this public repo
 # (Kakao / ODsay terms). Refill them locally with `uv run warm_cache.py`.
