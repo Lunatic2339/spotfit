@@ -187,17 +187,46 @@ def note(kind: str, text: str) -> None:
     ss.cond_msg = (kind, text)
 
 
+def bring_browse_places(res: dict | None) -> None:
+    """① → ②: places the student stated in ①'s '같이 볼 장소·조건' (e.g. '헬스장 도보 10분 이내')
+    become step ② conditions, unless ② already has a condition for that place."""
+    if not res:
+        return
+    new = [
+        {"type": "place", "keyword": r["keyword"], "max_m": r["max_m"], "source": "둘러보기 입력"}
+        for r in res["explore"].get("required", [])
+    ]
+    new = [c for c in new if not any(filters.same_slot(c, old) for old in ss.conds)]
+    if new:
+        ss.conds = [*ss.conds, *new]
+        note("ok", "①에서 적은 조건을 가져왔어요: " + ", ".join(filters.label(c) for c in new))
+
+
+def enter_conditions() -> None:
+    bring_browse_places(ss.get("explore_result"))
+    go_to(SEARCH)
+
+
 def add_typed_condition() -> None:
     text = (ss.get("cond_input") or "").strip()
     if not text:
         return
     ex = ss.get("explore_result")
-    new = filters.parse(text, ex["explore"]["keywords"] if ex else [])
+    res = filters.interpret(text, ex["explore"]["keywords"] if ex else [])
+    new, cannot = res["conditions"], res["unsupported"]
     if not new:
-        note("warn", f"'{text}'에서 조건을 찾지 못했어요. 예: 예산 50만 · 통학 20분 · 헬스장 도보 5분 · 밤에 조용한 곳")
+        hint = " · ".join(cannot) if cannot else (
+            f"'{text}'에서 확인할 수 있는 조건을 찾지 못했어요. 숫자를 붙여 주세요 "
+            "(예: 통학 20분 · 예산 45만 · 대형마트 도보 20분 · 밤에 조용한 곳)"
+        )
+        note("warn", hint + (" → 카드의 매물 링크에서 직접 확인해 주세요." if cannot else ""))
         return
-    ss.conds, notes = filters.merge(ss.conds, [{**c, "source": "입력"} for c in new])
-    note("ok", " · ".join(notes))
+    source = "AI 해석" if res["method"] == "llm" else "입력"
+    ss.conds, notes = filters.merge(ss.conds, [{**c, "source": source} for c in new])
+    msg = " · ".join(notes) + (" (규칙에 없는 표현이라 AI가 해석했어요. 칩을 확인하고 틀리면 ✕)" if source == "AI 해석" else "")
+    if cannot:
+        msg += " / 확인 불가: " + " · ".join(cannot)
+    note("ok", msg)
 
 
 def add_condition(c: dict) -> None:
@@ -256,10 +285,10 @@ with st.sidebar:
         st.divider()
         if ss.get("explore_result"):
             st.caption("찜하지 않고 바로 조건을 걸어도 돼요.")
-            st.button("② 조건 걸기로 →", on_click=go_to, args=(SEARCH,), width="stretch")
+            st.button("② 조건 걸기로 →", on_click=enter_conditions, width="stretch")
         else:
             st.caption("예산·통학 조건을 이미 알고 있다면 바로 조건을 걸어도 돼요. 주변 상권 조사는 자동으로 먼저 합니다.")
-            st.button("조건 바로 걸기 →", on_click=go_to, args=(SEARCH,), width="stretch")
+            st.button("조건 바로 걸기 →", on_click=enter_conditions, width="stretch")
     else:
         st.button("← ① 둘러보기로", on_click=go_to, args=(BROWSE,), width="stretch")
         st.subheader("조건 걸기")
@@ -383,6 +412,8 @@ if go_explore:
     ss.explore_result = res
     if res:
         ss.ex_layers = list(res["explore"]["keywords"][:2])
+        if mode == SEARCH:  # '조건 바로 걸기': the survey ran on entering ②, bring ①'s places along
+            bring_browse_places(res)
 elif go_search:
     ex = ss.explore_result
     request = filters.search_request(

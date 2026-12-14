@@ -15,7 +15,7 @@ import re
 from pydantic import BaseModel, Field
 
 from .. import zones
-from ..config import DYNAMIC_FETCH_M, REQUIRED_PLACE_M, WALK_M_PER_MIN, settings
+from ..config import DYNAMIC_FETCH_M, PLACE_MAX_M, REQUIRED_PLACE_M, WALK_M_PER_MIN, settings
 from ..explore import BASE_WEIGHTS
 from ..llm import chat
 from ..prompts import PROFILE_SYSTEM
@@ -83,7 +83,46 @@ def _distance_m(clause: str) -> int:
         value = int(walk.group(1)) * WALK_M_PER_MIN
     else:
         value = REQUIRED_PLACE_M
-    return int(max(100, min(DYNAMIC_FETCH_M, value)))
+    return int(max(100, min(PLACE_MAX_M, value)))
+
+
+# A place the RULES don't know ("대형마트 도보 20분", "다이소 걸어서 10분", "스타벅스 근처 필수"):
+# the first noun of a clause that states a distance or a need becomes a Kakao keyword.
+PLACE_MARKERS = ("도보", "걸어서", "걸어", "근처", "가까", "이내", "안에", "필수", "꼭", "반드시", "있어야")
+NOT_PLACES = {
+    "도보", "걸어서", "걸어", "근처", "이내", "안에", "필수", "꼭", "반드시", "있어야", "있는", "있으면", "곳", "데",
+    "거리", "정도", "까지", "내", "분", "필요", "필요해요", "예산", "월세", "보증금", "통학", "학교", "등교", "편도",
+    "캠퍼스", "조용한", "조용", "밤에", "정숙", "이하", "최대", "최소", "집", "방", "자취방", "원룸", "동네", "주변",
+}
+JOSA = re.compile(r"(에서|까지|이랑|랑|은|는|이|가|을|를|도|와|과|에)$")
+
+
+def generic_places(clause: str) -> list[str]:
+    """['대형마트'] for '대형마트 도보 20분'; [] when the clause states no distance or need."""
+    low = (clause or "").lower()
+    if not any(mk in low for mk in PLACE_MARKERS) and not re.search(r"\d+\s*(분|m|km)", low):
+        return []
+    for tok in re.sub(r"\d+(?:\.\d+)?\s*(분|m|km|미터)?", " ", low).split():
+        tok = re.sub(r"[^가-힣a-z0-9]", "", tok)
+        if len(tok) > 2:
+            tok = JOSA.sub("", tok)
+        if len(tok) < 2 or tok in NOT_PLACES or tok in NOISE_WORDS or tok.startswith(("가까", "있어", "좋겠", "필요")):
+            continue
+        return [tok]
+    return []
+
+
+PLACE_RULE_TRIGGERS = [t for triggers, _, kws, _ in RULES if kws for t in triggers]
+
+
+def generic_required(text: str) -> list[dict]:
+    """Required places stated in clauses that no place RULE covers."""
+    out = []
+    for clause in re.split(r"[,!?\n/;]|(?<!\d)\.|\.(?!\d)|\s그리고\s", (text or "").lower()):
+        if any(t in clause for t in PLACE_RULE_TRIGGERS):
+            continue
+        out += [{"keyword": kw, "max_m": _distance_m(clause)} for kw in generic_places(clause)]
+    return out
 
 
 def parse_required(text: str, keywords: list[str]) -> list[dict]:
@@ -114,15 +153,18 @@ def parse_rules(text: str) -> dict:
                 weights[k] = max(0.02, weights[k] + v)
             keywords += [k for k in kws if k not in keywords]
             noise = noise or is_noise
-    keywords = keywords[:MAX_KEYWORDS]
-    if not keywords:
+    generic = generic_required(text)
+    keywords = [*keywords[:MAX_KEYWORDS], *(g["keyword"] for g in generic if g["keyword"] not in keywords)]
+    if keywords:
+        weights["dynamic"] = max(weights["dynamic"], BASE_WEIGHTS["dynamic"])
+    else:
         weights["dynamic"] = 0.0
     return {
         "noise_sensitive": noise,
         "min_quietness": 55 if noise else 0,
         "weights": normalize_weights(weights),
         "dynamic_keywords": keywords,
-        "required_places": parse_required(text, keywords),
+        "required_places": parse_required(text, keywords) + generic,
         "rationale": "규칙 기반 키워드 매칭",
         "method": "rules",
     }
@@ -158,7 +200,7 @@ def parse_lifestyle(text: str) -> dict:
         if kw[0] not in keywords and len(keywords) < MAX_KEYWORDS + 1:
             keywords.append(kw[0])
         meters = rp.max_walk_min * WALK_M_PER_MIN if rp.max_walk_min > 0 else REQUIRED_PLACE_M
-        required.append({"keyword": kw[0], "max_m": int(max(100, min(DYNAMIC_FETCH_M, meters)))})
+        required.append({"keyword": kw[0], "max_m": int(max(100, min(PLACE_MAX_M, meters)))})
     weights = {k: getattr(out, k) for k in BASE_WEIGHTS}
     if not keywords:
         weights["dynamic"] = 0.0
