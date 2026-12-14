@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 
-from .config import CONVERSION_RATE, PASS_CAP_KRW, RADIUS_M, WEEKS_PER_MONTH
+from .config import CONVERSION_RATE, MIN_RELIABLE_SAMPLES, PASS_CAP_KRW, RADIUS_M, WEEKS_PER_MONTH
 
 AXES = ["cost", "commute", "quietness", "convenience", "food_study", "dynamic"]
 AXIS_LABEL = {
@@ -218,8 +218,10 @@ def zone_metrics(zone: dict, market: dict, commute: dict, commercial: dict, prof
 def check_constraints(m: dict, c: dict) -> list[dict]:
     """Hard constraints. Returns the failure reasons (empty list = pass)."""
     reasons = []
-    if not m["rent"].get("n"):
-        reasons.append({"type": "no_data", "gap": None, "text": "실거래 표본 없음"})
+    n = m["rent"].get("n", 0)
+    if n < MIN_RELIABLE_SAMPLES:
+        text = f"실거래 {n}건뿐 (시세 신뢰 불가)" if n else "실거래 표본 없음"
+        reasons.append({"type": "no_data", "gap": None, "text": text})
     elif m["rent_median"] > c["max_budget_krw"]:
         gap = m["rent_median"] - c["max_budget_krw"]
         reasons.append({"type": "budget", "gap": gap, "text": f"예산 {fmt_man(gap)} 초과"})

@@ -43,12 +43,28 @@ def school_names() -> list[str]:
 
 
 def find_pool(school_name: str) -> dict | None:
+    """Most specific match wins: '중앙대 다빈치' picks the 다빈치 pool even though
+    '중앙대' alone is an alias of the Seoul campus."""
     q = _norm(school_name)
+    if not q:
+        return None
+    best, best_score = None, (0, 0)
     for pool in load_pools():
-        names = [pool["school"]["name"], *pool["school"].get("aliases", [])]
-        if any(_norm(n) and (_norm(n) in q or q in _norm(n)) for n in names):
-            return pool
-    return None
+        for name in [pool["school"]["name"], *pool["school"].get("aliases", [])]:
+            n = _norm(name)
+            if not n:
+                continue
+            if n == q:
+                score = (2, len(n))
+            elif n in q:
+                score = (1, len(n))
+            elif q in n:
+                score = (0, len(q))
+            else:
+                continue
+            if score > best_score:
+                best, best_score = pool, score
+    return best
 
 
 def refine_zone(zone: dict, school: dict) -> tuple[dict, list[str]]:

@@ -1,0 +1,44 @@
+{
+ "namespace": "molit_rent",
+ "params": {
+  "kind": "officetel",
+  "LAWD_CD": "41550",
+  "DEAL_YMD": "202605"
+ },
+ "fetched_at": "2026-12-12T15:23:25",
+ "payload": [
+  {
+   "kind": "officetel",
+   "dong": "공도읍 용두리",
+   "deposit_krw": 10000000,
+   "monthly_krw": 600000,
+   "area_m2": 27.58,
+   "ym": "202605",
+   "day": 26,
+   "build_year": "2018",
+   "name": "THE SPACE 공도2"
+  },
+  {
+   "kind": "officetel",
+   "dong": "공도읍 만정리",
+   "deposit_krw": 10000000,
+   "monthly_krw": 800000,
+   "area_m2": 84.58,
+   "ym": "202605",
+   "day": 23,
+   "build_year": "",
+   "name": "수아비스"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대덕면 내리",
+   "deposit_krw": 500000,
+   "monthly_krw": 350000,
+   "area_m2": 22.5,
+   "ym": "202605",
+   "day": 10,
+   "build_year": "2002",
+   "name": "명경오피스텔"
+  }
+ ]
+}

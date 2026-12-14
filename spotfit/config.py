@@ -69,6 +69,8 @@ SMALL_AREA_M2 = 33.0  # 원룸/소형 기준 전용면적
 MAX_DEPOSIT_KRW = 50_000_000  # 학생 월세 시장: 보증금 5천만 원 이하 계약만 (고보증금 반전세 제외)
 # Loop A: 표본이 이보다 적으면 확장 재조회. 분위수(IQR)가 안정되려면 20건 안팎이 필요.
 MIN_SAMPLES = int(os.getenv("SPOTFIT_MIN_SAMPLES", "20"))
+# Loop A를 다 돌고도 이보다 적으면 시세를 믿을 수 없음 -> 하드 조건 통과 불가
+MIN_RELIABLE_SAMPLES = 5
 # Loop A steps: (months to look back, max area m2)
 LOOP_A_STEPS = [(3, 33.0), (6, 33.0), (12, 33.0), (12, 50.0)]
 

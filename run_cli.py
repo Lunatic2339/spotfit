@@ -1,6 +1,6 @@
 """Terminal runner: prints the live agent trace and the Top 3.
 
-    uv run run_cli.py                      # demo scenario (중앙대, 50만 원, 15분, 소음 예민)
+    uv run run_cli.py                      # demo scenario (중앙대 다빈치, 38만 원, 15분, 헬스장 필수)
     uv run run_cli.py --mode offline       # cache only (presentation backup)
     uv run run_cli.py --budget 60 --commute 25 --days 5 --text "조용하고 공원 산책 좋아함"
 """
@@ -11,7 +11,7 @@ import argparse
 import sys
 
 from spotfit.config import settings
-from spotfit.runner import DEMO_REQUEST, run
+from spotfit.runner import PRESENTATION_REQUEST, run
 from spotfit.scoring import fmt_man
 
 COLOR = {"info": "37", "tool": "36", "reflect": "35;1", "warn": "33", "decision": "32;1", "result": "34"}
@@ -24,11 +24,11 @@ def show(event: dict) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--school", default=DEMO_REQUEST["school_name"])
-    p.add_argument("--days", type=int, default=DEMO_REQUEST["commute_days_per_week"])
-    p.add_argument("--budget", type=float, default=DEMO_REQUEST["max_budget_krw"] / 10_000, help="환산월세 상한 (만 원)")
-    p.add_argument("--commute", type=int, default=DEMO_REQUEST["max_commute_min"], help="최대 편도 통학 (분)")
-    p.add_argument("--text", default=DEMO_REQUEST["lifestyle_text"])
+    p.add_argument("--school", default=PRESENTATION_REQUEST["school_name"])
+    p.add_argument("--days", type=int, default=PRESENTATION_REQUEST["commute_days_per_week"])
+    p.add_argument("--budget", type=float, default=PRESENTATION_REQUEST["max_budget_krw"] / 10_000, help="환산월세 상한 (만 원)")
+    p.add_argument("--commute", type=int, default=PRESENTATION_REQUEST["max_commute_min"], help="최대 편도 통학 (분)")
+    p.add_argument("--text", default=PRESENTATION_REQUEST["lifestyle_text"])
     p.add_argument("--mode", choices=["auto", "offline", "refresh", "mock"], default=None)
     p.add_argument("--no-llm", action="store_true")
     args = p.parse_args()

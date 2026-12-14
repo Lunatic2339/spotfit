@@ -198,11 +198,15 @@ def explore_map(
     keywords: list[str],
     show_noise: bool,
     focus: list[str] | None = None,
+    excluded: dict[str, str] | None = None,
 ) -> go.Figure:
-    """Browse map: every zone, colored by one dimension's 0-100 score (darker = better)."""
+    """Browse map: every zone, colored by one dimension's 0-100 score (darker = better).
+    excluded: zone id -> why it was ruled out (step ②); those are drawn grey."""
     from .explore import dim_scores
 
-    zones = list(metrics.values())
+    excluded = excluded or {}
+    out = [m for m in metrics.values() if m["zone_id"] in excluded]
+    zones = [m for m in metrics.values() if m["zone_id"] not in excluded]
     shown = [m for m in zones if not focus or m["zone_id"] in focus]
     fig = go.Figure()
     for m in shown:
@@ -210,6 +214,21 @@ def explore_map(
         fig.add_trace(go.Scattermap(lat=lats, lon=lngs, mode="lines", line=dict(color=AXIS, width=1), hoverinfo="skip", showlegend=False))
     for trace in place_traces(shown, keywords, show_noise):
         fig.add_trace(trace)
+    if out:
+        fig.add_trace(
+            go.Scattermap(
+                lat=[m["lat"] for m in out],
+                lon=[m["lng"] for m in out],
+                mode="markers+text",
+                marker=dict(size=13, color=OTHER, opacity=0.7),
+                text=[f"✗ {m['name'].split('·')[0]}" for m in out],
+                textposition="top center",
+                textfont=dict(size=11, color=INK2),
+                name="탈락",
+                hovertemplate="%{customdata}<extra></extra>",
+                customdata=[f"<b>{m['name']}</b><br>탈락: {excluded[m['zone_id']]}" for m in out],
+            )
+        )
     scores = [dim_scores(m)[dim] for m in zones]
     fig.add_trace(
         go.Scattermap(
@@ -234,7 +253,7 @@ def explore_map(
         )
     )
     fig.add_trace(_school_trace(school))
-    points = [(m["lat"], m["lng"]) for m in (shown if focus else zones)] + [(school["lat"], school["lng"])]
+    points = [(m["lat"], m["lng"]) for m in (shown if focus else metrics.values())] + [(school["lat"], school["lng"])]
     return _fit(fig, points, 520)
 
 

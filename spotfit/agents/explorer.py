@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections import defaultdict
 from statistics import median
 
+from ..config import MIN_RELIABLE_SAMPLES
 from ..explore import BASE_WEIGHTS, EXPLORE_KEYWORDS, label_archetypes
 from ..scoring import fmt_man, normalize_weights, place_status, zone_metrics
 from ..state import SpotFitState
@@ -93,7 +94,10 @@ def profiler_node(state: SpotFitState) -> dict:
         groups[f"{a['emoji']} {a['label']}"].append(_short(m["name"]))
     t("유형 분류: " + " · ".join(f"{k} {len(v)}곳({', '.join(v)})" for k, v in groups.items()), "result")
 
-    priced = [m for m in metrics.values() if m["effective_cost"] is not None]
+    priced = [m for m in metrics.values() if m["effective_cost"] is not None and m["rent"].get("n", 0) >= MIN_RELIABLE_SAMPLES]
+    thin = [m["name"] for m in metrics.values() if m["rent"].get("n", 0) < MIN_RELIABLE_SAMPLES]
+    if thin:
+        t(f"실거래 {MIN_RELIABLE_SAMPLES}건 미만이라 시세를 믿을 수 없는 구역: {', '.join(thin)} (가격 비교에서 제외)", "warn")
     if priced:
         cheap = min(priced, key=lambda m: m["effective_cost"])
         close = min(metrics.values(), key=lambda m: m["commute_min"])
@@ -106,7 +110,7 @@ def profiler_node(state: SpotFitState) -> dict:
     for r in required:
         ok = sum(1 for m in metrics.values() for s in m["required_status"] if s["keyword"] == r["keyword"] and s["ok"])
         t(f"{r['keyword']} {r['max_m']}m 이내 충족: {ok}/{len(metrics)}곳", "result")
-    t("마음에 드는 동네를 찜하면 선호를 추론해 '조건으로 찾기'에 채워 드립니다", "decision")
+    t("마음에 드는 동네를 찜하면 선호를 추론해 '② 조건 확인'에 채워 드립니다", "decision")
     return {
         "user_profile": profile,
         "zone_evaluations": metrics,

@@ -34,6 +34,7 @@ def _place(doc: dict) -> dict:
         "lat": float(doc["y"]),
         "lng": float(doc["x"]),
         "url": doc.get("place_url", ""),
+        "address": doc.get("road_address_name") or doc.get("address_name", ""),
     }
 
 
@@ -125,7 +126,11 @@ def geocode(query: str, near: tuple[float, float] | None = None, radius: int = 1
 
 
 def region_code(lat: float, lng: float):
-    """Coordinate -> 법정동 (B) code. lawd_cd = first 5 digits (시군구)."""
+    """Coordinate -> 법정동 (B) code. lawd_cd = first 5 digits (시군구).
+
+    In 읍·면 areas the 법정동 is a 리: MOLIT writes it as '대덕면 내리', so the
+    name joins Kakao's 3rd and 4th depth the same way.
+    """
     params = {"x": f"{lng:.6f}", "y": f"{lat:.6f}"}
 
     def live():
@@ -133,11 +138,12 @@ def region_code(lat: float, lng: float):
         for d in docs:
             if d.get("region_type") == "B":
                 code = d.get("code", "")
+                dong = " ".join(p for p in (d.get("region_3depth_name"), d.get("region_4depth_name")) if p)
                 return {
                     "b_code": code,
                     "lawd_cd": code[:5],
                     "sigungu": d.get("region_2depth_name"),
-                    "dong": d.get("region_3depth_name"),
+                    "dong": dong,
                 }
         return None
 

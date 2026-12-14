@@ -1,0 +1,165 @@
+{
+ "namespace": "molit_rent",
+ "params": {
+  "kind": "officetel",
+  "LAWD_CD": "41550",
+  "DEAL_YMD": "202601"
+ },
+ "fetched_at": "2026-12-12T15:23:25",
+ "payload": [
+  {
+   "kind": "officetel",
+   "dong": "석정동",
+   "deposit_krw": 10000000,
+   "monthly_krw": 0,
+   "area_m2": 21.28,
+   "ym": "202601",
+   "day": 16,
+   "build_year": "2020",
+   "name": "루첸트"
+  },
+  {
+   "kind": "officetel",
+   "dong": "석정동",
+   "deposit_krw": 5000000,
+   "monthly_krw": 550000,
+   "area_m2": 21.28,
+   "ym": "202601",
+   "day": 22,
+   "build_year": "2020",
+   "name": "루첸트"
+  },
+  {
+   "kind": "officetel",
+   "dong": "석정동",
+   "deposit_krw": 10000000,
+   "monthly_krw": 500000,
+   "area_m2": 21.28,
+   "ym": "202601",
+   "day": 19,
+   "build_year": "2020",
+   "name": "루첸트"
+  },
+  {
+   "kind": "officetel",
+   "dong": "석정동",
+   "deposit_krw": 5000000,
+   "monthly_krw": 550000,
+   "area_m2": 21.28,
+   "ym": "202601",
+   "day": 26,
+   "build_year": "2020",
+   "name": "루첸트"
+  },
+  {
+   "kind": "officetel",
+   "dong": "공도읍 마정리",
+   "deposit_krw": 250000,
+   "monthly_krw": 250000,
+   "area_m2": 25.92,
+   "ym": "202601",
+   "day": 20,
+   "build_year": "2000",
+   "name": "(100-31)"
+  },
+  {
+   "kind": "officetel",
+   "dong": "석정동",
+   "deposit_krw": 10000000,
+   "monthly_krw": 500000,
+   "area_m2": 21.28,
+   "ym": "202601",
+   "day": 30,
+   "build_year": "2020",
+   "name": "루첸트"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대덕면 내리",
+   "deposit_krw": 30000000,
+   "monthly_krw": 0,
+   "area_m2": 27.3,
+   "ym": "202601",
+   "day": 22,
+   "build_year": "2005",
+   "name": "에벤에셀오피스텔"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대덕면 내리",
+   "deposit_krw": 30000000,
+   "monthly_krw": 0,
+   "area_m2": 27.3,
+   "ym": "202601",
+   "day": 15,
+   "build_year": "2005",
+   "name": "에벤에셀오피스텔"
+  },
+  {
+   "kind": "officetel",
+   "dong": "석정동",
+   "deposit_krw": 10000000,
+   "monthly_krw": 500000,
+   "area_m2": 21.28,
+   "ym": "202601",
+   "day": 8,
+   "build_year": "2020",
+   "name": "루첸트"
+  },
+  {
+   "kind": "officetel",
+   "dong": "공도읍 만정리",
+   "deposit_krw": 5000000,
+   "monthly_krw": 600000,
+   "area_m2": 84.58,
+   "ym": "202601",
+   "day": 16,
+   "build_year": "",
+   "name": "수아비스"
+  },
+  {
+   "kind": "officetel",
+   "dong": "석정동",
+   "deposit_krw": 10000000,
+   "monthly_krw": 500000,
+   "area_m2": 21.28,
+   "ym": "202601",
+   "day": 18,
+   "build_year": "2020",
+   "name": "루첸트"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대덕면 내리",
+   "deposit_krw": 30000000,
+   "monthly_krw": 0,
+   "area_m2": 27.3,
+   "ym": "202601",
+   "day": 12,
+   "build_year": "2005",
+   "name": "에벤에셀오피스텔"
+  },
+  {
+   "kind": "officetel",
+   "dong": "석정동",
+   "deposit_krw": 5000000,
+   "monthly_krw": 550000,
+   "area_m2": 21.28,
+   "ym": "202601",
+   "day": 10,
+   "build_year": "2020",
+   "name": "루첸트"
+  },
+  {
+   "kind": "officetel",
+   "dong": "대덕면 내리",
+   "deposit_krw": 30000000,
+   "monthly_krw": 0,
+   "area_m2": 27.3,
+   "ym": "202601",
+   "day": 23,
+   "build_year": "2005",
+   "name": "에벤에셀오피스텔"
+  }
+ ]
+}
