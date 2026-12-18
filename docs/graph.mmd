@@ -5,29 +5,21 @@ config:
 ---
 graph TD;
 	__start__([<p>__start__</p>]):::first
-	planner(planner)
+	explore_planner(explore_planner)
 	market_agent(market_agent)
 	commute_agent(commute_agent)
 	commercial_agent(commercial_agent)
-	scorer(scorer)
-	critic(critic)
-	synthesizer(synthesizer)
+	profiler(profiler)
 	__end__([<p>__end__</p>]):::last
-	__start__ --> planner;
-	commercial_agent --> scorer;
-	commute_agent --> scorer;
-	critic -.-> commercial_agent;
-	critic -.-> commute_agent;
-	critic -.-> market_agent;
-	critic -.-> scorer;
-	critic -.-> synthesizer;
-	market_agent --> scorer;
-	planner -.-> commercial_agent;
-	planner -.-> commute_agent;
-	planner -.-> market_agent;
-	planner -.-> scorer;
-	scorer --> critic;
-	synthesizer --> __end__;
+	__start__ --> explore_planner;
+	commercial_agent --> profiler;
+	commute_agent --> profiler;
+	explore_planner -.-> commercial_agent;
+	explore_planner -.-> commute_agent;
+	explore_planner -.-> market_agent;
+	explore_planner -.-> profiler;
+	market_agent --> profiler;
+	profiler --> __end__;
 	classDef default fill:#f2f0ff,line-height:1.2
 	classDef first fill-opacity:0
 	classDef last fill:#bfb6fc
